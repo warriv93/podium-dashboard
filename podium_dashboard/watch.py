@@ -20,6 +20,8 @@ Prints one line per event the orchestrator must act on:
     REVIEWED <milestone> [<repo>]#<n> by=<who>   with SYNCED: someone looked at the PR of a milestone this person owns
     UNSYNCED <milestone> <path> <why>   (sync on) a milestone this person owns references a document no save can
                                     carry: outside the run dir, Python code or a native module, or excluded; once per path
+    DUPLICATE <id> in <epic>, <epic>    two milestones hold one id, checked after each pull or save (every 60 s);
+                                    once while it lasts, again when it comes back
     LAPSE <mode>, nothing building  the last line: nothing needs watching, so it exits
 
 The first report-comments line comes 10 minutes after the watcher starts, and none when one from the page was printed
@@ -56,7 +58,7 @@ from podium_dashboard.files import watched, write_atomic
 from podium_dashboard.human import availability
 from podium_dashboard.plugins import paseo
 from podium_dashboard.server import load_podium, load_run, report_of, run_dir
-from podium_dashboard.state import podium_dir, request_tail
+from podium_dashboard.state import duplicate_lines, podium_dir, request_tail
 
 SYNC_EVERY = 60
 REPORT_CHECK_EVERY = 600
@@ -226,13 +228,24 @@ def unsynced(p, warned):
     return out
 
 
+def duplicated(p, warned):
+    """DUPLICATE lines for the milestone ids two milestones hold, each not yet in `warned`, which gains it and drops
+    the ones gone, so a duplicate prints once while it lasts and again when it comes back."""
+    now = duplicate_lines(p.data)
+    warned -= {line for line in warned if line.startswith("DUPLICATE ") and line not in now}
+    out = [line for line in now if line not in warned]
+    warned |= set(out)
+    return out
+
+
 def sync_turn(p, offsets, seen, warned):
     """The lines to print for a turn of a synced run: the pull's, then UNSYNCED ones. Then it saves, silently, when a
-    document the run references changed since the last save here, unless another podium command took the lock."""
+    document the run references changed since the last save here, unless another podium command took the lock, and
+    adds the DUPLICATE lines of the state it left."""
     found = pull(p, offsets, seen) + unsynced(p, warned)
     if not busy(p) and sync.unsaved_documents(p):
         sync.save(p, "documents changed")
-    return found
+    return found + duplicated(p, warned)
 
 
 def published_at(text):
@@ -340,9 +353,12 @@ def main(argv=None):
         if time.time() - last_sync > SYNC_EVERY:
             last_sync = time.time()
             p = load_podium(root)
-            if p and sync.enabled(p) and not busy(p):
-                for line in sync_turn(p, offsets, seen, warned):
-                    emit(line)
+            if p and sync.enabled(p):
+                lines = [] if busy(p) else sync_turn(p, offsets, seen, warned)
+            else:
+                lines = duplicated(p, warned) if p else []
+            for line in lines:
+                emit(line)
 
         if time.time() - last_human > 15:
             last_human = time.time()

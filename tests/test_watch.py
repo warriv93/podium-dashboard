@@ -163,6 +163,10 @@ class Lines(Watcher):
             json.dump({"at": time.time(), "offsets": {}, "mode": "unavailable"}, f)
         self.assertEqual(self.lines(self.start()), ["HUMAN available"])
 
+    def test_prints_each_milestone_id_two_milestones_hold_in_a_run_that_does_not_sync(self):
+        self.run_at(self.run_dir, {**DATA, "epics": DATA["epics"] + [{"id": "f", "milestones": [{"id": "M2"}]}]})
+        self.assertEqual(self.lines(self.start()), ["DUPLICATE M2 in e, f"])
+
     def test_lapses_when_the_user_is_away_and_nothing_is_building(self):
         self.run_at(self.run_dir, {**DATA, "epics": []})
         self.human("unavailable")
@@ -358,6 +362,23 @@ class Synced(Watcher):
         self.assertEqual(warned, {"../../elsewhere.md", "tool.py"})
         offsets, seen = watch.fresh(self.bob.dir)
         self.assertEqual(watch.sync_turn(self.bob, offsets, seen, warned), [])
+
+    def test_prints_a_duplicated_milestone_id_a_pull_brought_once_while_it_lasts(self):
+        data = self.ann.read()
+        data["epics"].append({"id": "f", "milestones": [{"id": "M1", "status": "todo"}]})
+        self.run_at(self.ann.root, data)
+        self.assertRegex(sync.save(self.ann, "copy M1"), r"^SAVED ")
+        self.assertEqual(self.lines(self.start(run_dir=self.bob.root)), [f"SYNCED {self.tip()} podium: copy M1", "DUPLICATE M1 in e, f"])
+        with open(self.pod("watcher.json", run_dir=self.bob.root)) as f:
+            warned = set(json.load(f)["warned"])
+        offsets, seen = watch.fresh(self.bob.dir)
+        bob = Podium(self.bob.root)
+        self.assertEqual(watch.sync_turn(bob, offsets, seen, warned), [])
+        data["epics"].pop()
+        self.run_at(self.ann.root, data)
+        sync.save(self.ann, "drop the copy")
+        self.assertEqual(watch.sync_turn(bob, offsets, seen, warned), [f"SYNCED {self.tip()} podium: drop the copy"])
+        self.assertEqual(warned, set())
 
     def test_skips_a_pull_while_another_podium_command_holds_the_lock(self):
         self.assertFalse(watch.busy(self.bob))

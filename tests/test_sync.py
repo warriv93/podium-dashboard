@@ -443,7 +443,7 @@ class Pull(SyncCase):
         self.assertEqual(b.read()["sync"], {"enabled": True, "ref": REF})
         self.assertTrue(os.path.exists(os.path.join(b.dir, "events.jsonl")))
 
-    def test_a_clone_with_run_state_but_no_save_merges_with_the_remote_and_loses_nothing(self):
+    def test_a_clone_with_run_state_but_no_save_keeps_the_remotes_state_and_its_own_beside_it_and_loses_no_file(self):
         a = self.machine("a")
         self.write(os.path.join(a.dir, "stories", "M1", "S1.progress"), "2026-10-20T10:00:00+00:00 RED a\n")
         sync.save(a)
@@ -451,14 +451,15 @@ class Pull(SyncCase):
         self.set_status(b, "M2", "working")
         self.write(os.path.join(b.dir, "stories", "M2", "S1.progress"), "2026-10-20T11:00:00+00:00 RED b\n")
         self.assertRegex(sync.save(b), r"^SAVED ")
-        self.assertEqual(b.milestone("M2")["status"], "working")
+        self.assertEqual(b.milestone("M2")["status"], "todo")
+        self.assertEqual(json.loads(self.read(os.path.join(b.dir, "podium.json.remote")))["epics"][0]["milestones"][1]["status"],
+                         "working")
         self.assertTrue(os.path.exists(os.path.join(b.dir, "stories", "M1", "S1.progress")))
         self.assertTrue(os.path.exists(os.path.join(b.dir, "stories", "M2", "S1.progress")))
-        self.assertRegex(sync.pull(a), r"^PULLED ")
-        self.assertEqual(a.milestone("M2")["status"], "working")
         c = self.run_in(self.clone("c"), {**DATA, "project": {"title": "C"}})
         self.assertRegex(sync.pull(c), r"^PULLED ")
-        self.assertEqual(c.data["project"]["title"], "C")
+        self.assertEqual(c.data["project"]["title"], "T")
+        self.assertEqual(json.loads(self.read(os.path.join(c.dir, "podium.json.remote")))["project"]["title"], "C")
         self.assertTrue(os.path.exists(os.path.join(c.dir, "stories", "M2", "S1.progress")))
 
     def test_save_behind_the_remote_with_nothing_new_says_behind(self):
@@ -561,7 +562,7 @@ class Join(SyncCase):
         self.assertEqual(data["orchestrator"], {"extension": "~/o.py"})
         self.assertEqual(data["sync"], {"enabled": True, "remote": self.bare, "ref": REF})
 
-    def test_a_run_with_more_than_init_wrote_merges_with_the_remote(self):
+    def test_a_run_with_more_than_init_wrote_takes_the_remotes_state_and_keeps_its_own_beside_it(self):
         self.shared_run()
         run = os.path.join(self.tmp, "join")
         self.cli(run, "init", "--name", "o", "--command", "/o", "--extension", "o.py")
@@ -569,7 +570,10 @@ class Join(SyncCase):
         self.cli(run, "sync", "on", "--remote", self.bare, "--ref", REF)
         self.assertRegex(self.cli(run, "sync", "pull"), r"^PULLED ")
         data = self.state(run)
-        self.assertEqual((data["project"]["title"], data["orchestrator"]["name"], len(data["assumptions"])), ("join", "o", 1))
+        self.assertEqual((data["project"]["title"], list(data["orchestrator"]), data["epics"]), ("T", ["extension"], DATA["epics"]))
+        with open(os.path.join(run, "podium", "podium.json.remote")) as f:
+            mine = json.load(f)
+        self.assertEqual((mine["project"]["title"], mine["orchestrator"]["name"], len(mine["assumptions"])), ("join", "o", 1))
 
     def test_a_joiner_runs_the_runs_extension_until_it_registers_its_own_which_never_reaches_the_others(self):
         first, run = os.path.join(self.tmp, "first"), os.path.join(self.tmp, "join")
@@ -810,6 +814,121 @@ class Merge(SyncCase):
         sync.save(b)
         self.assertEqual(self.read(os.path.join(b.dir, notes)), "ONE\ntwo\nthree\nfour\nFIVE\n")
         self.assertIsNone(b.needs_you())
+
+
+FOUR = {**DATA, "epics": [{"id": "e", "milestones": [{"id": f"M{n}", "status": "todo"} for n in range(1, 5)]}]}
+
+
+class Base(SyncCase):
+    """The common save a merge needs, kept when the bare cache loses it, and the merges that never drop a milestone."""
+
+    def pair(self, data=FOUR):
+        a = self.run_in(os.path.join(self.tmp, "a"), json.loads(json.dumps(data)), remote=self.bare)
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        b = self.run_in(os.path.join(self.tmp, "b"), None, remote=self.bare)
+        self.assertRegex(sync.pull(b), r"^PULLED ")
+        return a, b
+
+    def add_milestone(self, p, epic, mid):
+        next(e for e in p.data["epics"] if e["id"] == epic)["milestones"].append({"id": mid, "status": "todo"})
+        p.save()
+
+    def lose_cache(self, p, record=True):
+        shutil.rmtree(os.path.join(self.tmp, ".podium", "sync"))
+        if not record:
+            os.remove(os.path.join(p.dir, "synced.json"))
+
+    def ids(self, data):
+        return [m["id"] for e in data["epics"] for m in e["milestones"]]
+
+    def test_a_run_moved_behind_a_symlink_keeps_its_base_through_the_link_and_its_real_path(self):
+        a, b = self.pair()
+        moved = os.path.join(self.tmp, "moved")
+        os.rename(os.path.join(self.tmp, "a"), moved)
+        os.symlink(moved, os.path.join(self.tmp, "a"))
+        self.set_status(b, "M2", "working")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        linked = Podium(os.path.join(self.tmp, "a", ".deep-plan"))
+        self.set_status(linked, "M1", "done")
+        self.assertRegex(sync.pull(linked), r"^PULLED ")
+        self.assertEqual((linked.milestone("M1")["status"], linked.milestone("M2")["status"]), ("done", "working"))
+        self.set_status(b, "M3", "working")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        real = Podium(os.path.join(moved, ".deep-plan"))
+        self.assertRegex(sync.save(real), r"^SAVED ")
+        statuses = {m["id"]: m["status"] for m in json.loads(self.remote_file("podium/podium.json"))["epics"][0]["milestones"]}
+        self.assertEqual(statuses, {"M1": "done", "M2": "working", "M3": "working", "M4": "todo"})
+        self.assertFalse(os.path.exists(os.path.join(real.dir, "podium.json.remote")))
+        self.assertIsNone(real.needs_you())
+
+    def test_the_synced_commit_is_recorded_in_the_run_dir(self):
+        a, _ = self.pair()
+        with open(os.path.join(a.dir, "synced.json")) as f:
+            found = json.load(f)
+        self.assertEqual((found["ref"], found["sha"]), (REF, self.remote_tip()))
+
+    def test_a_pull_without_a_common_save_keeps_the_remotes_files_and_writes_this_machines_beside_them(self):
+        a, b = self.pair()
+        line = lambda who: json.dumps({"at": f"2026-10-20T1{len(who)}:00:00+00:00", "type": "note", "who": who})
+        self.add_milestone(b, "e", "M5")
+        self.append(b, "events.jsonl", line("b"))
+        self.write(os.path.join(b.dir, "notes.md"), "from b\n")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        tip = self.remote_tip()
+        self.set_status(a, "M1", "done")
+        self.append(a, "events.jsonl", line("aa"))
+        self.write(os.path.join(a.dir, "notes.md"), "from a\n")
+        self.lose_cache(a, record=False)
+        self.assertRegex(sync.pull(a), r"^PULLED ")
+        here = a.read()
+        self.assertEqual((self.ids(here), a.milestone("M1")["status"]), (["M1", "M2", "M3", "M4", "M5"], "todo"))
+        self.assertEqual(json.loads(self.read(os.path.join(a.dir, "podium.json.remote")))["epics"][0]["milestones"][0]["status"], "done")
+        self.assertEqual((self.read(os.path.join(a.dir, "notes.md")), self.read(os.path.join(a.dir, "notes.md.remote"))),
+                         ("from b\n", "from a\n"))
+        self.assertEqual([json.loads(x)["who"] for x in self.read(os.path.join(a.dir, "events.jsonl")).splitlines()], ["b", "aa"])
+        self.assertEqual(a.needs_you(), {"reason": "sync without a common save kept the remote's podium/podium.json (yours in "
+                                                   "podium/podium.json.remote), podium/notes.md (yours in podium/notes.md.remote)"})
+        self.assertEqual(self.remote_tip(), tip)
+
+    def test_a_save_after_the_base_was_lost_keeps_the_milestone_the_remote_added(self):
+        a, b = self.pair()
+        self.add_milestone(b, "e", "M5")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        self.lose_cache(a, record=False)
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertEqual(self.ids(json.loads(self.remote_file("podium/podium.json"))), ["M1", "M2", "M3", "M4", "M5"])
+        self.assertEqual(self.ids(a.read()), ["M1", "M2", "M3", "M4", "M5"])
+        self.assertEqual(len(git("--git-dir", self.bare, "rev-list", "--parents", "-n", "1", REF).split()), 2)
+
+    def test_a_merge_that_would_drop_a_milestone_neither_side_deleted_fails_and_changes_nothing(self):
+        a, b = self.pair({**FOUR, "epics": FOUR["epics"] + [{"id": "f", "milestones": [{"id": "M6", "status": "todo"}]}]})
+        self.add_milestone(b, "f", "M7")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        tip = self.remote_tip()
+        a.data["epics"] = a.data["epics"][:1]
+        a.save()
+        before = self.read(a.path)
+        self.assertEqual(sync.save(a), "FAILED the merge would drop milestones M7 this machine never deleted: nothing changed"
+                                       " here, nothing pushed")
+        self.assertEqual((self.read(a.path), self.remote_tip()), (before, tip))
+
+    def test_a_merge_keeps_a_milestone_either_side_deleted_deleted(self):
+        a, b = self.pair()
+        b.data["epics"][0]["milestones"] = b.data["epics"][0]["milestones"][1:]
+        b.save()
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        a.data["epics"][0]["milestones"] = a.data["epics"][0]["milestones"][:3]
+        a.save()
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertEqual(self.ids(a.read()), ["M2", "M3"])
+
+    def test_a_merge_of_a_list_holding_one_id_twice_fails_instead_of_dropping_one(self):
+        doubled = {**FOUR, "epics": [{"id": "e", "milestones": FOUR["epics"][0]["milestones"] + [{"id": "M1", "status": "x"}]}]}
+        a, b = self.pair(doubled)
+        self.set_status(b, "M2", "working")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        self.set_status(a, "M3", "working")
+        self.assertRegex(sync.save(a), r"^FAILED podium/podium.json: duplicate id M1 in one list")
 
 
 class Documents(SyncCase):

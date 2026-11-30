@@ -9,7 +9,8 @@ import sys
 from podium_dashboard import human, sync
 from podium_dashboard.files import git_argv
 from podium_dashboard.human import availability, day_set, human_hours, human_line, me, write_human
-from podium_dashboard.state import NOW, STAGES, assign, building, pairs, queued_requests, valid_id
+from podium_dashboard.state import (NOW, STAGES, assign, building, duplicate_lines, next_id, pairs, queued_requests,
+                                   refuse_new_duplicates, valid_id)
 
 PERSONAL = ("active", "needsYou")
 MOVE_USAGE = "move <milestone> --to <target> [--pattern <slug>]"
@@ -78,6 +79,8 @@ def cmd_status(p, args):
     print(f"human: {human_line(availability())}")
     if p.needs_you():
         print(f"needsYou: {json.dumps(p.needs_you(), ensure_ascii=False)}")
+    for line in duplicate_lines(d):
+        print(line)
     open_ = [a for a in p.assumptions_list() if a.get("status") == "open"]
     if open_:
         print(f"assumptions: {len(open_)} open")
@@ -150,6 +153,7 @@ def apply_set(p, args):
     obj, mid, sid = p.resolve(target)
     for item in rest[:ev]:
         assign(p.own() if target == "." and personal(p, item) else obj, item)
+    refuse_new_duplicates(p.base, p.data)
     if sid and obj.get("status") == "failed":
         blocked = cascade_block(p.milestone(mid), sid)
         if blocked:
@@ -198,6 +202,13 @@ def split_op(line):
     marked.append(line[last:])
     tokens = shlex.split("".join(marked))
     return [re.sub(r"\0(\d+)\0", lambda g: line[spans[int(g[1])][0]:spans[int(g[1])][1]], t) for t in tokens]
+
+
+def cmd_next_id(p, args):
+    prefix = args[1] if len(args) == 2 and args[0] == "--prefix" else "M"
+    if args and len(args) != 2 or args[:1] not in ([], ["--prefix"]) or not re.fullmatch("[A-Za-z]+", prefix):
+        sys.exit("next-id [--prefix M]")
+    print(next_id(p.data, prefix))
 
 
 def cmd_batch(p, args):

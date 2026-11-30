@@ -202,7 +202,7 @@ The server appends one line per button press: `{"action": "assign", "story": "M2
 
 ## synced.json
 
-`{include, exclude}`: the lists this machine's last save or pull used. When the lists widen, the next save or pull first writes the files they now cover from the last synced tree, so a file this machine never had is not taken for one it deleted.
+`{include, exclude, ref, sha}`: the lists this machine's last save or pull used, and the commit it left `ref` at, the common save the next merge starts from even when the bare cache under `~/.podium/sync` lost it. When the lists widen, the next save or pull first writes the files they now cover from the last synced tree, so a file this machine never had is not taken for one it deleted.
 
 ## watcher.json
 

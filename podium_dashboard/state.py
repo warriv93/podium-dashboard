@@ -23,7 +23,7 @@ import urllib.request
 from podium_dashboard.files import NOW, write_atomic
 from podium_dashboard.human import (DAYS, HOURS, HUMAN_FILE, availability, day_set, human_hours,  # noqa: F401
                                     human_line, human_state, in_hours, local, me, next_change, write_human)
-from podium_dashboard.merge import rebase
+from podium_dashboard.merge import DuplicateIds, rebase
 
 STAGES = ("STARTED", "RED", "GREEN", "REFACTOR", "FIX", "NOTE", "CONTRACT", "COMMITTED", "FAILED")
 ACT_ON = {"confirm", "reverse", "asana", "asana-done", "asana-complete"}
@@ -107,7 +107,7 @@ class Podium:
         before deciding anything from `data`. Objects taken from `data` before it are stale."""
         with self.locked():
             fresh = self.read()
-            self.data, self.base = rebase(self.base, self.data, fresh), copy.deepcopy(fresh)
+            self.data, self.base = rebased(self.base, self.data, fresh), copy.deepcopy(fresh)
         self.adopt_build_all()
         self.adopt_later()
 
@@ -129,7 +129,9 @@ class Podium:
         """Write this command's changes since load onto podium.json as it is now, so a write another command made
         meanwhile stays. Objects taken from `data` before it are stale."""
         with self.locked():
-            self.data = rebase(self.base, self.data, self.read())
+            fresh = self.read()
+            self.data = rebased(self.base, self.data, fresh)
+            refuse_new_duplicates(fresh, self.data)
             self.adopt_build_all()
             self.adopt_later()
             self.data["updatedAt"] = NOW()
@@ -262,6 +264,47 @@ class Podium:
         return [s["id"] for s in m.get("stories", [])
                 if s.get("status") == "todo" and s["id"] not in away
                 and set(s.get("deps", []) + s.get("overlapAfter", [])) <= done]
+
+
+def rebased(base, mine, theirs):
+    try:
+        return rebase(base, mine, theirs)
+    except DuplicateIds as e:
+        sys.exit(f"podium: {e}")
+
+
+def milestone_homes(data):
+    """{milestone id: [the id of each epic holding a milestone with it, in run order]} of a podium.json's data."""
+    homes = {}
+    epics = data.get("epics") if isinstance(data, dict) else None
+    for e in epics if isinstance(epics, list) else []:
+        milestones = e.get("milestones") if isinstance(e, dict) else None
+        for m in milestones if isinstance(milestones, list) else []:
+            if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]:
+                homes.setdefault(m["id"], []).append(str(e.get("id")))
+    return homes
+
+
+def duplicate_lines(data):
+    """`DUPLICATE <id> in <epic>, <epic>` for each milestone id more than one milestone holds."""
+    return [f"DUPLICATE {mid} in {', '.join(epics)}" for mid, epics in milestone_homes(data).items() if len(epics) > 1]
+
+
+def refuse_new_duplicates(before, after):
+    """Exit when `after` holds a milestone id more often than `before` did and more than once: a write never adds a
+    duplicate, and a run that already has one can still be written to and fixed."""
+    then = milestone_homes(before)
+    for mid, epics in milestone_homes(after).items():
+        if len(epics) > max(1, len(then.get(mid, []))):
+            sys.exit(f"duplicate milestone id {mid} (already in epic {(then.get(mid) or epics)[0]})")
+
+
+def next_id(data, prefix="M"):
+    """The next milestone id with `prefix` no epic holds: one past the highest number of any `<prefix><n>`, `M<n>` or
+    research `R<n>` id, which share one sequence."""
+    pattern = re.compile(f"(?:{re.escape(prefix)}|M|R)([0-9]+)")
+    found = [int(m[1]) for m in map(pattern.fullmatch, milestone_homes(data)) if m]
+    return f"{prefix}{max(found, default=0) + 1}"
 
 
 def person_of(data, name):

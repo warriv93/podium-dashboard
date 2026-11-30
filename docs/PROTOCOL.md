@@ -46,7 +46,7 @@ from podium_dashboard.commands import require_owner
 from podium_dashboard.state import Podium, rebase, parse_value, assign, pairs, NOW
 ```
 
-`podium_dashboard.state` exports: `ACT_ON DAYS HOURS HUMAN_FILE NOW Podium STAGES WATCHER_LIVE assign availability building day_set find_run http human_hours human_line human_state in_hours local me next_change pairs parse_value person_of podium_dir podium_url queued_requests rebase requests_seen set_requests_seen watcher_running watcher_span write_human`. `podium_dashboard.commands` holds the core verbs (`cmd_*`), `require_owner` and `claim_milestone`.
+`podium_dashboard.state` exports: `ACT_ON DAYS HOURS HUMAN_FILE NOW Podium STAGES WATCHER_LIVE assign availability building day_set duplicate_lines find_run http human_hours human_line human_state in_hours local me next_change next_id pairs parse_value person_of podium_dir podium_url queued_requests rebase refuse_new_duplicates requests_seen set_requests_seen watcher_running watcher_span write_human`. `podium_dashboard.commands` holds the core verbs (`cmd_*`), `require_owner` and `claim_milestone`.
 
 `Podium(run_dir)` reads `podium.json`. The methods an extension needs:
 
@@ -127,6 +127,7 @@ A watcher counts as running while `watcher.json`'s `at` is under 30 seconds old.
 | `SYNCED <sha> <summary>` | a pull brought someone else's changes: their new event types by `by`, as in `ann: status×2, owner`, else the commit subject |
 | `REVIEWED <milestone> [<repo>]#<n> by=<who>` | after `SYNCED`: someone else looked at the draft PR of a milestone this person owns; the orchestrator tells the user and answers the review |
 | `UNSYNCED <milestone> <path> <why>` | sync on: a milestone this person owns references a document no save can carry, `<why>` being outside the run dir, Python code, a native module or a machine-local file, or excluded by the sync lists; once per path while the watcher (and the chain of runs that resumes it) lives. The orchestrator moves or copies the document into the run dir and points the reference at it |
+| `DUPLICATE <id> in <epic>, <epic>` | two milestones hold one id, checked every 60 seconds after the pull and save (any run, synced or not); printed once while it lasts, again when it comes back. The orchestrator gives one of them a new id from `podium next-id` |
 | `LAPSE <mode>, nothing building` | the last line |
 
 When sync is on, the watcher pulls every 60 seconds, skipping a round while another podium command holds the lock, then saves, unless a command took the lock meanwhile, when a document the run references (see Files) differs from this machine's last save: it hashes only those files against that save's tree, so an unchanged document never saves twice. It pulls during a build too: the pull merges the remote's saves with the unsaved changes here (see Merge), so another person's claim arrives within a minute. Progress lines that arrive with a pull belong to the other person's stories and are not printed; a line logged here while the pull ran is. A progress file a save's merge rewrote behind the watcher is read again whole: it prints the lines it never handled, for a story of a milestone the run has, with no owner or this person, and nothing twice. A progress file that appeared since the watcher started is printed under the same rule.
@@ -178,6 +179,10 @@ When both machines changed the run since their common save (saved or not), files
 - `events.jsonl` and `*.progress`: the union of their lines, ordered by `at`. A progress file of a milestone you own is yours alone: a merge or pull keeps it exactly as it is here and never takes the other side's lines, nor deletes it.
 - Any other text: `git merge-file`. On a conflict the local file stays, the other side is written beside it as `<file>.remote`, or the first free `<file>.<n>.remote` (n = 2, 3, ...) when that holds an earlier conflict's other side, and a line naming both files is added to your `needsYou`. When one of those copies already holds the other side, nothing new is written. A file that exists locally but not at the common save, and arrives with other content, is handled the same way.
 
+The common save is the merge base of the ref and the remote's commit. `podium/synced.json` records the commit each save or pull left the ref at, so a bare cache that lost the ref (the run dir moved, renamed or reached through a symlink, or the cache deleted) puts it back there once the fetch brings that commit. With no common save even so, nothing local wins: a file both sides hold with other content is the remote's, the local one is written beside it as `<file>.remote` (or the next free copy), and `needsYou` gains `sync without a common save kept the remote's <file> (yours in <copy>), ...`; `events.jsonl` and progress files still take the union. The result is committed on the remote's commit alone.
+
+Two refusals fail a save or pull with `FAILED <why>` before anything is written or pushed: a merged `podium.json` that lacks a milestone the remote has which the local side still has or never had (`the merge would drop milestones M7 this machine never deleted: nothing changed here, nothing pushed`), and a list with one id twice, which can't pair up by id (`podium/podium.json: duplicate id M1 in one list: refusing to merge it`).
+
 ### Deletion
 
 A pull deletes a local file only when it was in the last synced tree, is unchanged here, this machine's lists cover it, and the remote dropped it. Files that never synced are never deleted.
@@ -191,7 +196,7 @@ podium --dir acme sync on --remote git@example.com:acme/podium-runs.git --ref re
 podium --dir acme sync pull
 ```
 
-`sync on` creates `podium/` holding only this machine's sync block. A `podium.json` that holds only an `init` skeleton (a title and an orchestrator block, no epics) counts as no local state: the pull takes the remote's run wholesale and keeps this machine's sync block.
+`sync on` creates `podium/` holding only this machine's sync block. A `podium.json` that holds only an `init` skeleton (a title and an orchestrator block, no epics) counts as no local state: the pull takes the remote's run wholesale and keeps this machine's sync block. A run with more than that shares no save with the remote, so the pull keeps the remote's state and writes the local one beside it (see Merge).
 
 Claim a milestone before planning it with `podium claim <milestone>`; `podium release` gives it up, `--force` takes one over and records a `handover` event. Extension verbs that change a milestone call `require_owner`, which claims an unowned one in a synced run.
 

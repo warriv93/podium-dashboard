@@ -139,6 +139,49 @@ class Set(Run):
         self.assertEqual(obj, {"a": {"b": 1, "c": ["x"]}, "n": 2})
 
 
+class DuplicateIds(Run):
+    def setUp(self):
+        super().setUp()
+        self.data["epics"].append({"id": "f", "title": "F", "milestones": [{"id": "R2", "status": "todo"}]})
+        self.write()
+        self.taken = os.path.join(self.tmp, "m.json")
+        with open(self.taken, "w") as f:
+            json.dump({"id": "M1", "title": "Again", "status": "todo"}, f)
+
+    def test_a_milestone_appended_with_an_id_the_run_holds_is_refused_and_nothing_is_written(self):
+        before = self.state()
+        r = subprocess.run([sys.executable, "-m", "podium_dashboard", "--dir", self.run_dir, "set", "epic:f",
+                            f"milestones+=@{self.taken}", "--event", "planned"], capture_output=True, text=True, env=self.env)
+        self.assertEqual((r.returncode, r.stderr.strip()), (1, "duplicate milestone id M1 (already in epic e)"))
+        self.assertEqual((self.state(), self.events()), (before, []))
+
+    def test_a_batch_that_adds_one_id_twice_is_refused_and_nothing_is_written(self):
+        before = self.state()
+        fresh = os.path.join(self.tmp, "new.json")
+        with open(fresh, "w") as f:
+            json.dump({"id": "M3", "status": "todo"}, f)
+        self.podium("batch", stdin=f"epic:e milestones+=@{fresh} --event planned\nepic:f milestones+=@{fresh}\n", code=1)
+        self.assertEqual((self.state(), self.events()), (before, []))
+
+    def test_a_run_that_already_holds_a_duplicate_can_still_be_written_and_fixed(self):
+        self.data["epics"][1]["milestones"].append({"id": "M1", "status": "todo"})
+        self.write()
+        self.podium("set", "milestone:M1", "note=x")
+        self.podium("set", "epic:f", 'milestones=[{"id": "R2", "status": "todo"}]')
+        self.assertEqual(state.duplicate_lines(self.state()), [])
+
+    def test_next_id_is_one_past_the_highest_milestone_or_research_number_in_any_epic(self):
+        self.assertEqual(self.podium("next-id").strip(), "M3")
+        self.assertEqual(self.podium("next-id", "--prefix", "R").strip(), "R3")
+        self.podium("next-id", "--prefix", code=1)
+        self.assertEqual(state.next_id({}), "M1")
+
+    def test_status_prints_each_duplicated_id_with_the_epics_holding_it(self):
+        self.data["epics"][1]["milestones"].append({"id": "M1", "status": "todo"})
+        self.write()
+        self.assertIn("DUPLICATE M1 in e, f", self.podium("status").splitlines())
+
+
 class Get(Run):
     def test_prints_a_milestone_without_its_stories_and_the_project_with_its_epic_ids(self):
         m = json.loads(self.podium("get", "milestone:M1"))
@@ -403,6 +446,11 @@ class Writes(Run):
         self.assertEqual(state.rebase(base, mine, theirs), {
             "a": 2, "stories": [{"id": "S1", "status": "done"}, {"id": "S2", "status": "working"}, {"id": "S3"}],
             "log": ["x", "t", "m"], "new": 3})
+
+    def test_rebase_refuses_to_pair_a_list_holding_one_id_twice(self):
+        base = {"milestones": [{"id": "M1", "t": 1}, {"id": "M1", "t": 2}]}
+        with self.assertRaises(state.DuplicateIds):
+            state.rebase(base, {"milestones": [{"id": "M1", "t": 3}]}, {"milestones": [{"id": "M1", "t": 4}]})
 
     def test_a_run_from_before_the_podium_folder_is_read_at_the_top(self):
         legacy = os.path.join(self.tmp, "legacy")

@@ -20,7 +20,8 @@ COMMANDS
         milestone, each epic's milestone counts and owners, then the stories of
         the named milestone, else of the active one and every other milestone
         building (status working, phase build), each with its buildAll and its
-        ready ones. --all lists every milestone.
+        ready ones. --all lists every milestone. A milestone id two milestones
+        hold prints `DUPLICATE <id> in <epic>, <epic>` under needsYou.
     get <target>
         The target as compact JSON (a milestone without its stories).
     set <target> [key=value ...] [--event TYPE [key=value ...]]
@@ -35,12 +36,19 @@ COMMANDS
         A story set to status=failed blocks every story that depends on it,
         directly or through others. --event appends one events.jsonl line
         with `at`, `milestone` and `story` filled in from the target; an
-        event's own milestone= or story= wins.
+        event's own milestone= or story= wins. A set that leaves a milestone
+        id held twice anywhere in the run (milestones+=@m.json with a taken
+        id) exits 1 with `duplicate milestone id <id> (already in epic <epic>)`
+        and writes nothing: take a new id from next-id.
     batch
         Several `set`s in one write: stdin holds one `set` argument line per op
         (`<target> key=value ... [--event TYPE key=value ...]`, shell-quoted, a
         leading `set` allowed). Their events are appended in order after the
         write; an op that fails writes nothing. Prints `<n> sets, <n> events`.
+    next-id [--prefix M]
+        The next milestone id no epic holds, as `M64`: one past the highest
+        number of any milestone id with the prefix, M or research R, which share
+        one sequence. Read-only.
     ready [--milestone ID]
         The active (or named) milestone's ready story ids, space-separated. A story
         the user handed off to a session of their own (handoffs.json) is never ready.
@@ -167,6 +175,11 @@ COMMANDS
         do, events and progress lines as their union; a text conflict keeps this
         machine's file, writes the other as <file>.remote, and adds to your
         needsYou. So does a local file the remote's save brings with other content.
+        Without a common save (the last synced commit, kept in podium/synced.json,
+        lost too) the remote's files win and yours go beside them as
+        <file>.remote, with a needsYou naming them; events union. A merge that
+        would drop a milestone this machine never deleted fails the save or
+        pull (FAILED ...) and changes nothing here.
         To join a shared run on another machine: `podium --dir <run dir> sync on
         --remote <URL> --ref <ref>` in a dir with no run yet (or only what `init`
         writes), then `sync pull`.
@@ -241,12 +254,13 @@ import sys
 
 from podium_dashboard import __version__, decisions, extension, findings, ports, sync, tokens, update
 from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, cmd_claim, cmd_get, cmd_hours, cmd_human,
-                                       cmd_init, cmd_log, cmd_ls, cmd_move, cmd_ready, cmd_release, cmd_requests, cmd_set,
-                                       cmd_settle, cmd_status, cmd_whoami)
+                                       cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
+                                       cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
 from podium_dashboard.plugins import asana
 from podium_dashboard.state import Podium, find_run
 
 COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_batch, "ready": cmd_ready,
+            "next-id": cmd_next_id,
             "ls": cmd_ls, "human": cmd_human, "hours": cmd_hours, "assume": cmd_assume, "assumptions": cmd_assumptions,
             "settle": cmd_settle, "move": cmd_move, "log": cmd_log, "requests": cmd_requests, "init": cmd_init,
             "sync": sync.cmd_sync, "whoami": cmd_whoami, "claim": cmd_claim, "release": cmd_release,

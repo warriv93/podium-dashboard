@@ -18,8 +18,10 @@ events.jsonl and *.progress as the union of their lines in time order (a progres
 owns stays as it is here), any other text through `git merge-file`; a conflict keeps this machine's file, writes the other beside
 it as `<file>.remote`, or the first free `<file>.<n>.remote` (n = 2, 3, ...) while an earlier conflict's copy is
 unresolved, and adds to this person's needsYou; so does a file the run dir holds that the remote's save
-brings with other content. A pull or merge writes only files this machine's include and exclude lists carry, or a
-document either side's podium.json references, and
+brings with other content. The common save survives a lost cache through synced.json in the run dir; without one, a
+file both sides hold is the remote's, with this machine's beside it as `<file>.remote` and in needsYou, an append-only
+one their union. A merge that would drop a milestone this machine never deleted fails and changes nothing. A pull or
+merge writes only files this machine's include and exclude lists carry, or a document either side's podium.json references, and
 deletes only a file that common save had, unchanged here, that those lists still carry; a save carries the files
 those lists leave out as the last save had them, so a machine that shares fewer files never drops another's.
 """
@@ -37,7 +39,7 @@ from datetime import datetime, timezone
 
 from podium_dashboard import extension, human
 from podium_dashboard.files import MACHINE_FILES, SHARED_FILES, git_argv, write_atomic
-from podium_dashboard.merge import rebase
+from podium_dashboard.merge import DuplicateIds, rebase
 from podium_dashboard.state import person_of, watcher_running
 
 ALWAYS_MAJOR = {"finding", "finding-resolved", "reviewed"}
@@ -406,23 +408,55 @@ def unsaved_documents(p):
     return any(saved.get(rel) != blob for rel, blob in zip(rels, blobs))
 
 
+def synced_record(p):
+    """synced.json: {include, exclude} the lists of this machine's last save or pull, {ref, sha} the commit it left
+    the ref at; {} when absent."""
+    try:
+        with open(os.path.join(p.dir, "synced.json")) as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def record(p, **fields):
+    found = synced_record(p)
+    if any(found.get(k) != v for k, v in fields.items()):
+        os.makedirs(p.dir, exist_ok=True)
+        write_atomic(os.path.join(p.dir, "synced.json"), json.dumps({**found, **fields}))
+
+
+def remember(p, g):
+    """Record in the run dir the commit this machine's ref is at, so a cache that loses it (the run dir moved or
+    renamed, the cache deleted) still finds the common save."""
+    sha = g.rev(g.ref + "^{commit}")
+    if sha:
+        record(p, ref=g.ref, sha=sha)
+
+
+def seed_ref(p, g):
+    """Put the ref, when this machine's git lacks it, back at the commit synced.json recorded, when git has it."""
+    found = synced_record(p)
+    sha = found.get("sha")
+    if (g.rev(g.ref + "^{commit}") or found.get("ref") != g.ref or not isinstance(sha, str)
+            or g.run("cat-file", "-e", sha + "^{commit}").returncode):
+        return
+    g.update_ref(sha, None)
+
+
 def widen(p, g):
     """Write the files of this machine's last save or pull that its lists cover now but did not then, and that the
     run dir lacks, then record the lists in synced.json: a file the lists start to cover is the run's, not one
     deleted here."""
-    path = os.path.join(p.dir, "synced.json")
-    try:
-        with open(path) as f:
-            last = json.load(f)
-    except (OSError, ValueError):
-        last = None
+    found = synced_record(p)
+    last = {key: found[key] for key in LISTS} if all(key in found for key in LISTS) else None
     now, seed = lists(p), g.rev(g.ref + "^{commit}")
     if now == last:
         return
-    if isinstance(last, dict) and seed:
+    if last and seed:
         apply(p, {rel: g.cat(sha) for rel, sha in g.files(p, seed).items() if rel != podium_json(p) and covered(p, rel)
                   and not covered(p, rel, last) and on_disk(p, rel) is None}, set())
-    write_atomic(path, json.dumps(now))
+    record(p, **now)
 
 
 def synced_files(p, docs=None):
@@ -668,6 +702,8 @@ def merge_file(p, rel, base, mine, theirs):
             return dump(first_claim(b, m, t, rebase(b, m, t))), True
         except ValueError:
             pass
+        except DuplicateIds as e:
+            raise SyncError(f"{rel}: {e}")
     if appended(rel):
         return union(mine, theirs, appended(rel)), True
     with tempfile.TemporaryDirectory() as tmp:
@@ -679,12 +715,16 @@ def merge_file(p, rel, base, mine, theirs):
     return (r.stdout, True) if r.returncode == 0 else (mine, False)
 
 
-def flag(p, data, conflicts):
-    """Add the conflicts ({file: the copy holding the other side}) to this person's needsYou in podium.json's `data`,
-    after any reason already pending."""
+def flag(p, data, conflicts, unbased):
+    """Add the conflicts ({file: the copy holding the other side}) and the files merged without a common save ({file:
+    the copy holding this machine's}) to this person's needsYou in podium.json's `data`, after any reason already
+    pending."""
     person = person_of(data, p.me)
     pending = person["needsYou"] if "needsYou" in person else data.get("needsYou")
-    reason = f"sync conflict in {', '.join(f'{rel} (theirs in {copy})' for rel, copy in conflicts.items())}"
+    reason = "; ".join(x for x in (
+        conflicts and f"sync conflict in {', '.join(f'{rel} (theirs in {copy})' for rel, copy in conflicts.items())}",
+        unbased and "sync without a common save kept the remote's "
+                    f"{', '.join(f'{rel} (yours in {copy})' for rel, copy in unbased.items())}") if x)
     if reason in str(pending.get("reason") if isinstance(pending, dict) else pending):
         return
     if isinstance(pending, dict):
@@ -734,13 +774,22 @@ def remote_copy(p, rel, content, out):
     return found
 
 
+def dropped(base, mine, theirs, out):
+    """The milestone ids of `theirs` the merge `out` lacks that neither side deleted since `base`: `mine` still has
+    them, or `theirs` added them."""
+    b, m, t, o = (set(owners(podium_data(x))) - {None} for x in (base, mine, theirs, out))
+    return sorted(str(x) for x in t - o if x in m or x not in b)
+
+
 def merged(p, g, base, mine, theirs):
     """(the files of commits `mine` and `theirs` merged against `base` (None: no common save), only those this
     machine's include and exclude lists carry, with the other side's copy beside each conflict; the files to delete). A file the run
     dir holds with content neither `mine` nor the merge has is a conflict too: it stays as it is. So does a progress
-    file of this person's milestones, whatever either side has."""
+    file of this person's milestones, whatever either side has. Without a common save a file both changed is the
+    remote's, with this machine's copy beside it, but for an append-only one, their union. Raises SyncError when the
+    merged podium.json lacks a milestone of the remote's that neither side deleted (`dropped`)."""
     b, m, t = (g.files(p, c) if c else {} for c in (base, mine, theirs))
-    pj, out, conflicts, kept = podium_json(p), {}, {}, own_progress(p)
+    pj, out, conflicts, unbased, kept = podium_json(p), {}, {}, {}, own_progress(p)
     docs = documents(p, podium_data(on_disk(p, pj)), *(podium_data(podium_blob(p, g, x)) for x in (b, m, t)), everyone=True)
     for rel in sorted(set(m) | set(t), key=lambda x: x != pj):
         if rel != pj and not carried(p, rel, docs) or kept(rel):
@@ -752,6 +801,10 @@ def merged(p, g, base, mine, theirs):
             chosen = ts
         elif not ts:
             chosen = ms
+        elif base is None and not appended(rel):
+            out[rel] = g.cat(ts)
+            unbased[rel] = remote_copy(p, rel, g.cat(ms), out)
+            continue
         else:
             out[rel], clean = merge_file(p, rel, *(g.cat(x) if x else None for x in (bs, ms, ts)))
             if not clean:
@@ -763,9 +816,14 @@ def merged(p, g, base, mine, theirs):
         here = on_disk(p, rel)
         if here is not None and here != out[rel] and (rel not in m or here != g.cat(m[rel])):
             conflicts[rel] = remote_copy(p, rel, out.pop(rel), out)
-    if conflicts:
+    if pj in out:
+        lost = dropped(*(g.cat(x[pj]) if pj in x else None for x in (b, m, t)), out[pj])
+        if lost:
+            raise SyncError(f"the merge would drop milestones {', '.join(lost)} this machine never deleted: nothing"
+                            " changed here, nothing pushed")
+    if conflicts or unbased:
         data = json.loads(out[pj]) if pj in out else json.loads(on_disk(p, pj) or b"{}")
-        flag(p, data, conflicts)
+        flag(p, data, conflicts, unbased)
         out[pj] = dump(data)
     gone = {rel for rel in set(b) - set(out) - set(conflicts) if carried(p, rel, docs) and not kept(rel)
             and on_disk(p, rel) in (None, g.cat(b[rel]), g.cat(m[rel]) if rel in m else None)}
@@ -774,11 +832,14 @@ def merged(p, g, base, mine, theirs):
 
 def merge_into(p, g, head, remote, message, mine=None):
     """Merge the remote's commit into this machine's, `mine` (default `head`) the tree that stands for this machine's
-    files: the run dir gets the merged files, the ref a commit with both parents. Returns that commit."""
+    files: the run dir gets the merged files, the ref a commit with both parents, or, when `head` is None or shares no
+    save with the remote, a commit on the remote's alone, so no history of this machine's can win. Returns that
+    commit."""
     joining = not g.rev(g.ref + "^{commit}")
-    apply(p, *merged(p, g, g.merge_base(head, remote), mine or head, remote), joining)
+    base = head and g.merge_base(head, remote)
+    apply(p, *merged(p, g, base, mine or head, remote), joining)
     tree = state_tree(p, g, remote) or g.out("mktree", input="").strip()
-    return g.commit(tree, [head, remote], message)
+    return g.commit(tree, [head, remote] if base else [remote], message)
 
 
 def is_major(p, event):
@@ -826,9 +887,11 @@ def save(p, message="save"):
     if not g:
         return f"OFF ({why})"
     try:
-        return _save(p, g, message or "save")
+        out = _save(p, g, message or "save")
     except SyncError as e:
         return f"FAILED {e}"
+    remember(p, g)
+    return out
 
 
 def _save(p, g, message):
@@ -836,6 +899,7 @@ def _save(p, g, message):
     for _ in range(3):
         remote, err = g.remote_tip()
         with p.locked():
+            seed_ref(p, g)
             widen(p, g)
             local, tree = g.rev(g.ref + "^{commit}"), state_tree(p, g)
             if not tree:
@@ -881,6 +945,7 @@ def pull(p, from_watcher=False):
         out = _pull(p, g, from_watcher)
     except SyncError as e:
         return f"FAILED {e}"
+    remember(p, g)
     if out.startswith("PULLED"):
         p.refresh()
         p.opened = p.base
@@ -894,6 +959,7 @@ def _pull(p, g, from_watcher):
     if not remote:
         return "UP-TO-DATE"
     with p.locked():
+        seed_ref(p, g)
         widen(p, g)
         local, tree = g.rev(g.ref + "^{commit}"), state_tree(p, g)
         if not local and skeleton(p):
@@ -907,7 +973,7 @@ def _pull(p, g, from_watcher):
         if not from_watcher and watcher_running(p.dir):
             return "KEPT the watcher is running"
         if tree and not local:
-            head = merge_into(p, g, g.commit(tree, [], "podium: save"), remote, "podium: merge")
+            head = merge_into(p, g, None, remote, "podium: merge", tree)
         elif local and not g.ancestor(local, remote):
             head = merge_into(p, g, local, remote, "podium: merge", tree)
         else:
