@@ -6,7 +6,9 @@ Prints one line per event the orchestrator must act on:
     REQUEST <action> [<id>] [cover=…] [note=…]  a Podium button (requests.jsonl); confirm/reverse <n> settle an assumption; asana [<epic>] note=<Asana link> links Asana;
                                     build-all/stop/proceed <milestone> name the milestone they act on, assign [<milestone>/]<story> its story;
                                     share, with no id, asks to share the run with a colleague; report cover=<since|all|YYYY-MM-DD>,
-                                    report-publish and report-comments, with no id, the quest report (README, Quest report)
+                                    report-publish and report-comments, with no id, the quest report, and report-reply <comment id>
+                                    (README, Quest report); the watcher also prints `REQUEST report-comments` itself
+                                    every 10 minutes while the newest report has a url and is under 14 days old
     PROGRESS <story> <line>         a story agent's COMMITTED or FAILED line (stories/<milestone>/<story>.progress);
                                     the other stages only feed the Podium, so they stay out of the agent's context
     PERMISSION <story> <tool>       a Paseo agent waits for approval   (--paseo)
@@ -19,6 +21,9 @@ Prints one line per event the orchestrator must act on:
     UNSYNCED <milestone> <path> <why>   (sync on) a milestone this person owns references a document no save can
                                     carry: outside the run dir, Python code or a native module, or excluded; once per path
     LAPSE <mode>, nothing building  the last line: nothing needs watching, so it exits
+
+The first report-comments line comes 10 minutes after the watcher starts, and none when one from the page was printed
+within the last 10 minutes: the document's comments reach the orchestrator only through its own tools.
 
 It needs watching while the user is available or a story of any milestone is working. Otherwise
 the only events left are Podium buttons, which need the user at this computer.
@@ -44,15 +49,18 @@ import hashlib
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 
 from podium_dashboard import sync
 from podium_dashboard.files import watched, write_atomic
 from podium_dashboard.human import availability
 from podium_dashboard.plugins import paseo
-from podium_dashboard.server import load_podium, load_run, run_dir
+from podium_dashboard.server import load_podium, load_run, report_of, run_dir
 from podium_dashboard.state import podium_dir, request_tail
 
 SYNC_EVERY = 60
+REPORT_CHECK_EVERY = 600
+REPORT_CHECK_DAYS = 14
 
 
 def busy(p):
@@ -227,6 +235,32 @@ def sync_turn(p, offsets, seen, warned):
     return found
 
 
+def published_at(text):
+    """The UTC time of a report's `publishedAt` (a date or an ISO time), None when it reads as neither."""
+    try:
+        at = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+def report_in_season(p, now):
+    """Whether the newest of the quest's published reports has a url and was published under REPORT_CHECK_DAYS before
+    `now` (epoch seconds)."""
+    reports = [r for r in report_of(p, "reports", list) if isinstance(r, dict)]
+    newest = max(reports, key=lambda r: str(r.get("publishedAt") or ""), default=None)
+    at = published_at(newest.get("publishedAt")) if newest and isinstance(newest.get("url"), str) and newest["url"] else None
+    return at is not None and datetime.fromtimestamp(now, timezone.utc) - at < timedelta(days=REPORT_CHECK_DAYS)
+
+
+def comments_turn(p, last_ask, now):
+    """(lines, last_ask): REQUEST report-comments once REPORT_CHECK_EVERY seconds have passed since `last_ask` while the
+    newest report is in season, and `last_ask` moved to `now` whenever the interval passed."""
+    if now - last_ask < REPORT_CHECK_EVERY:
+        return [], last_ask
+    return (["REQUEST report-comments"] if p and report_in_season(p, now) else []), now
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="podium watch")
     ap.add_argument("--dir")
@@ -275,6 +309,7 @@ def main(argv=None):
         print(line, flush=True)
 
     last_paseo = last_human = last_need = last_beat = last_sync = 0.0
+    last_ask = time.time()
     while True:
         if args.once and first and time.time() - first > 2:
             save()
@@ -293,7 +328,14 @@ def main(argv=None):
         for path in watched(podium_dir(root)):
             if os.path.exists(path):
                 for line in news(path, offsets, seen, lambda x: built_here(root, x)):
+                    if line == "REQUEST report-comments":
+                        last_ask = time.time()
                     emit(line)
+
+        if time.time() - last_ask >= REPORT_CHECK_EVERY:
+            lines, last_ask = comments_turn(load_podium(root), last_ask, time.time())
+            for line in lines:
+                emit(line)
 
         if time.time() - last_sync > SYNC_EVERY:
             last_sync = time.time()

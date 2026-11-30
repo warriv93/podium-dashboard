@@ -847,6 +847,43 @@ class Report(Server):
                            capture_output=True, text=True, env=self.env, cwd=self.tmp)
         self.assertEqual(r.stdout.splitlines(), ["LIST report cover=since", "LIST report-publish", "LIST report-comments"])
 
+    def reply(self, cid, body, length=None):
+        data = body if isinstance(body, bytes) else body.encode()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        self.addCleanup(conn.close)
+        conn.request("POST", f"/report-reply/{cid}", body=data, headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "text/plain"})
+        r = conn.getresponse()
+        return r.status, json.loads(r.read().decode())
+
+    def test_a_reply_is_stored_on_its_comment_as_queued_and_queued_with_the_comments_id_once_a_watcher_runs(self):
+        self.serve_report()
+        self.assertEqual(self.reply("c1", "Yes, pausing is enough.")[0], 409)
+        self.assertNotIn("reply", self.podium()["project"]["quest"]["reportComments"][0])
+        self.watched()
+        status, body = self.reply("c1", "  Yes, pausing is enough.\n")
+        self.assertEqual(status, 202)
+        self.assertEqual((body["queued"]["action"], body["queued"]["story"]), ("report-reply", "c1"))
+        comments = self.podium()["project"]["quest"]["reportComments"]
+        self.assertEqual(list(comments[0]["reply"]), ["text", "at", "status"])
+        self.assertEqual((comments[0]["reply"]["text"], comments[0]["reply"]["status"]), ("Yes, pausing is enough.", "queued"))
+        self.assertNotIn("reply", comments[1])
+        self.assertEqual([(r["action"], r["story"]) for r in self.lines()], [("report-reply", "c1")])
+        r = subprocess.run([sys.executable, "-m", "podium_dashboard", "--dir", self.run_dir, "requests"],
+                           capture_output=True, text=True, env=self.env, cwd=self.tmp)
+        self.assertEqual(r.stdout.splitlines(), ["LIST report-reply c1"])
+
+    def test_a_reply_for_an_unknown_comment_is_404_an_empty_one_400_and_one_over_4000_bytes_413_and_none_is_stored(self):
+        self.serve_report()
+        self.watched()
+        self.assertEqual(self.reply("c9", "x")[0], 404)
+        self.assertEqual(self.reply("__proto__", "x")[0], 404)
+        self.assertEqual(self.reply("c1", "  \n")[0], 400)
+        self.assertEqual(self.reply("c1", "é" * 2001)[0], 413)
+        self.assertEqual(self.reply("c1", b"\xff\xfe")[0], 400)
+        self.assertEqual(self.reply("c1", "a" * 4000)[0], 202)
+        self.assertEqual(len(self.lines()), 1)
+        self.assertNotIn("reply", self.podium()["project"]["quest"]["reportComments"][1])
+
     def test_the_draft_is_saved_whole_to_the_reports_draft_path_with_no_watcher(self):
         self.serve_report()
         edited = {"name": "Sync 2026-11-20", "kind": "sync", "tiers": {"must": [{"id": "M1", "head": "Edited", "hidden": True}]},

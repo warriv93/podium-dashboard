@@ -799,6 +799,13 @@ a.file:hover, .sec h3 a:hover { color: var(--accent); background: var(--accent-s
 .rc-acts { display: flex; gap: 6px; margin-top: 6px; }
 .rc-acts button, .rc-acts a { font: inherit; font-size: 12px; border: 1px solid var(--line-2); background: var(--card); border-radius: 999px; padding: 2px 10px; cursor: pointer; color: var(--text); text-decoration: none; }
 .rc-acts .on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rc-guest { font-size: 10px; border: 1px solid var(--line-2); border-radius: 999px; padding: 0 6px; color: var(--text-3); }
+.rc-reply { margin-top: 6px; color: var(--text-2); font-size: 12px; }
+.rc-box { display: grid; gap: 6px; margin-top: 6px; }
+.rc-box textarea { font: inherit; font-size: 13px; min-height: 64px; resize: vertical; border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; background: var(--card); color: var(--text); }
+.rc-box .rc-acts { margin-top: 0; }
+.rc-acts a.rc-small { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
+.quest .rhist { font-size: 11px; color: var(--text-3); text-decoration: none; margin-right: 4px; white-space: nowrap; }
 .roverlay, .rstart { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 50; }
 .rstart { z-index: 55; }
 .roverlay.on, .rstart.on { display: flex; }
@@ -989,6 +996,7 @@ body * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .rp-foot { margin: 22px 36px 0; padding-top: 12px; border-top: 1px solid #e5e5ea; color: var(--faint); font-size: 11.5px; display: flex; gap: 16px; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 13px; transition: .25s; z-index: 60; pointer-events: none; max-width: calc(100vw - 32px); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast.alert { pointer-events: auto; cursor: pointer; }
 
 .back { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; white-space: nowrap; }
 .back:hover { border-color: var(--accent); }
@@ -1634,13 +1642,21 @@ function curve(a, b) {
 
 function render() {
   if (!S.project) return;
+  noticeComments();
   renderAttention();
   renderPeople();
   renderShare();
   renderFetch();
   renderCrew();
   renderDs();
+  const typing = document.activeElement?.matches?.("[data-reply-text]") ? document.activeElement : null;
   renderFull();
+  if (typing) {
+    const box = document.querySelector("[data-reply-text]");
+    box?.focus?.();
+    box?.setSelectionRange?.(typing.selectionStart, typing.selectionEnd);
+  }
+  watchCommentCard();
   renderQuality();
   if (S.sel) renderSheet();
   if (S.report) syncReport();
@@ -2563,7 +2579,7 @@ const NOTIFY_KEY = "podium-notify";
 const notifyOn = () => localStorage.getItem(NOTIFY_KEY) === "1" && "Notification" in window && Notification.permission === "granted";
 function renderAttention() {
   const items = attention(), n = items.length;
-  document.title = `${n ? `(${n}) ` : ""}Podium · ${S.project.project.title}`;
+  document.title = `${S.commentAlert ? `(💬 ${S.commentAlert}) ` : ""}${n ? `(${n}) ` : ""}Podium · ${S.project.project.title}`;
   const dot = items.some((x) => x[2] === "red") ? "#ff3b30" : n ? "#ff9f0a" : "";
   if (dot !== S.dot) { S.dot = dot; setFavicon(dot); }
   if (S.attnKeys && notifyOn() && document.visibilityState !== "visible") {
@@ -3361,18 +3377,22 @@ const reportSections = (d) => (Array.isArray(d.sections) ? d.sections : REPORT_S
 function reportTools(q, now) {
   const r = reportOf(q), last = lastReport(q), lastUrl = safeUrl(last?.url);
   const draft = r?.status === "ready" ? `<button class="share" data-report-open>Draft ready ↗</button>` : r?.status === "drafting" ? `<button class="share" data-report-open>Drafting report…</button>` : "";
-  return `${draft}${lastUrl ? `<a class="rlast" href="${esc(lastUrl)}" target="_blank" rel="noopener">Last report: ${esc(last.name || "report")} ↗</a>` : ""}<button class="share report" data-report-new>${reportKind(q, now) === "final" ? "📄 New quest report" : "📄 New status report"}</button>`;
+  const archive = safeUrl(last?.archive);
+  return `${draft}${lastUrl ? `<a class="rlast" href="${esc(lastUrl)}" target="_blank" rel="noopener">Last report: ${esc(last.name || "report")} ↗</a>` : ""}${lastUrl && archive ? `<a class="rhist" href="${esc(archive)}" target="_blank" rel="noopener">History ↗</a>` : ""}<button class="share report" data-report-new>${reportKind(q, now) === "final" ? "📄 New quest report" : "📄 New status report"}</button>`;
 }
 function reportComments(q) {
   const open = objs(q?.reportComments).filter((c) => !c.handled);
   if (!open.length) return "";
   const last = lastReport(q), lastUrl = safeUrl(last?.url);
+  const several = new Set(open.map((c) => c.report || "")).size > 1;
   const one = (c) => {
-    const url = safeUrl(c.url), id = esc(c.id);
-    const reply = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" data-report-reply="${id}">Reply in Outline ↗</a>` : `<button data-report-reply="${id}">Mark handled</button>`;
-    return `<div class="rc"><span class="rc-av">${esc(initials(String(c.author || "?")))}</span><div><div class="rc-who"><b>${esc(c.author || "Someone")}</b>${c.role ? ` · ${esc(c.role)}` : ""}${when(c.at) ? ` · ${esc(when(c.at))}` : ""}</div>${c.quote ? `<q>${esc(c.quote)}</q>` : ""}<div>${esc(c.body)}</div><div class="rc-acts"><button data-report-answer="${id}"${c.answer ? ' class="on"' : ""}>${c.answer ? "✓ Answered in the next report" : "Answer in the next report"}</button>${reply}</div></div></div>`;
+    const url = safeUrl(c.url), id = esc(c.id), r = objs([c.reply])[0], writing = S.reply && String(S.reply.id) === String(c.id);
+    const said = r?.status === "sent" ? `<div class="rc-reply">Replied: ${esc(r.text)}</div>` : r?.status === "queued" ? `<div class="rc-reply">Reply queued: ${esc(r.text)}</div>` : "";
+    const box = writing ? `<div class="rc-box"><textarea data-reply-text="${id}" aria-label="Your reply" maxlength="4000">${esc(S.reply.text)}</textarea><div class="rc-acts"><button data-reply-send="${id}">Send</button><button data-reply-cancel>Cancel</button></div></div>` : "";
+    const who = `<b>${esc(c.author || "Someone")}</b>${c.guest ? ` <span class="rc-guest">guest</span>` : ""}${c.role ? ` · ${esc(c.role)}` : ""}${several && c.report ? ` · ${esc(c.report)}` : ""}${when(c.at) ? ` · ${esc(when(c.at))}` : ""}`;
+    return `<div class="rc"><span class="rc-av">${esc(initials(String(c.author || "?")))}</span><div><div class="rc-who">${who}</div>${c.quote ? `<q>${esc(c.quote)}</q>` : ""}<div>${esc(c.body)}</div>${said}<div class="rc-acts"><button data-report-answer="${id}"${c.answer ? ' class="on"' : ""}>${c.answer ? "✓ Answered in the next report" : "Answer in the next report"}</button><button data-reply-open="${id}">Reply</button>${url ? `<a class="rc-small" href="${esc(url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>${box}</div></div>`;
   };
-  return `<div class="rcomments"><div class="rc-head">💬 ${open.length} ${open.length === 1 ? "question" : "questions"}${last ? ` on ${esc(last.name || "the last report")}` : ""}<span class="sp"></span><button class="rc-refresh" data-report-comments title="Read the comments in Outline again" aria-label="Read the comments again">↻</button>${lastUrl ? `<a href="${esc(lastUrl)}" target="_blank" rel="noopener">Open in Outline ↗</a>` : ""}</div>${open.map(one).join("")}</div>`;
+  return `<div class="rcomments"><div class="rc-head">💬 ${open.length} ${open.length === 1 ? "question" : "questions"}${last ? ` on ${esc(last.name || "the last report")}` : ""}<span class="sp"></span><button class="rc-refresh" data-report-comments title="Read the comments in the report document again" aria-label="Read the comments again">↻</button>${lastUrl ? `<a href="${esc(lastUrl)}" target="_blank" rel="noopener">Open the report ↗</a>` : ""}</div>${open.map(one).join("")}</div>`;
 }
 
 function reportRow([x, path], bucket, mark, extra = "") {
@@ -3667,7 +3687,7 @@ function renderReport() {
   const secs = d ? reportSections(d) : [];
   const left = d ? leftOut(d) : [];
   const published = r?.status === "published", url = published ? safeUrl(r.url) : "";
-  if (S.reportPublishing && published) { S.reportPublishing = 0; toast(`Published “${name}” to Outline`); }
+  if (S.reportPublishing && published) { S.reportPublishing = 0; toast(`Published “${name}”`); }
   const publishing = !published && (!!S.reportPublishing || r?.status === "publishing");
   const side = d ? `<h4>Covers</h4><div class="rs-cover"><b>${esc(d.cover?.label || (d.cover?.from ? `From ${dayLabel(d.cover.from)}` : "The whole quest"))}</b><button class="rlink" data-report-new>Change</button></div>${last ? `<div class="note">Last report: ${esc(last.name || "")}${dayLabel(last.publishedAt) ? `, ${esc(dayLabel(last.publishedAt))}` : ""}. New items since then are marked.</div>` : ""}`
     + `<h4>Structure</h4><div class="rs-structure">${REPORT_STRUCTURES.map(([k, label, note], i) => `<button data-report-structure="${k}" title="${esc(note)}"${reportStructure(d) === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}><span>${i + 1}</span>${label}</button>`).join("")}</div><div class="note">${esc(REPORT_STRUCTURES.find(([k]) => k === reportStructure(d))[2])}.</div>`
@@ -3677,7 +3697,7 @@ function renderReport() {
     + `<h4>Draft</h4><div class="note">Written by Claude from each milestone's brief and PRs, in product terms. Click any sentence to change it; hover a line to leave it out. Edits are saved with the draft.</div>${left.length ? `<div class="rs-restore"><button class="rbtn wide" data-report-restore-menu aria-expanded="${!!S.reportRestoreOpen}">Put back… <small>${left.length} left out</small><span class="chev">${S.reportRestoreOpen ? "▴" : "▾"}</span></button>${S.reportRestoreOpen ? `<div class="rs-menu">${left.map(([path, label, where]) => `<button data-report-restore-one="${esc(path)}"><span>${esc(label)}</span><small>${esc(where)}</small></button>`).join("")}${left.length > 1 ? `<button class="all" data-report-restore>Put back all ${left.length}</button>` : ""}</div>` : ""}</div>` : ""}<button class="rbtn wide" data-report-rewrite>↻ Rewrite the draft</button>`
     : `<div class="note">The draft shows here once Claude has written it.</div>`;
   const foot = d ? `<label class="rconfirm"><input type="checkbox" data-report-ok${S.report.ok ? " checked" : ""}${published ? " disabled" : ""}>I've read it through</label><span class="rdest">→ <code>Development › Quests › ${esc(S.project?.project?.title || "")} › ${esc(name)}</code></span><span class="sp"></span><button class="rbtn" data-report-pdf title="Print the report as you see it, details open, and save it as PDF">Download PDF</button><button class="rbtn" data-report-copy>Copy for Slack</button>`
-    + (published ? (url ? `<a class="rbtn primary" href="${esc(url)}" target="_blank" rel="noopener">Published ↗</a>` : `<button class="rbtn primary" disabled>Published</button>`) : publishing ? `<button class="rbtn primary busy" disabled aria-busy="true"><span class="rspin"></span>Publishing…</button>` : `<button class="rbtn primary" data-report-publish${S.report.ok && r?.status === "ready" ? "" : " disabled"}>Publish to Outline</button>`)
+    + (published ? (url ? `<a class="rbtn primary" href="${esc(url)}" target="_blank" rel="noopener">Published ↗</a>` : `<button class="rbtn primary" disabled>Published</button>`) : publishing ? `<button class="rbtn primary busy" disabled aria-busy="true"><span class="rspin"></span>Publishing…</button>` : `<button class="rbtn primary" data-report-publish${S.report.ok && r?.status === "ready" ? "" : " disabled"}>Publish</button>`)
     : `<span class="sp"></span><button class="rbtn" data-report-close>Close</button>`;
   const scrolled = [".rpreview", ".rside"].map((q) => el.querySelector?.(q)?.scrollTop || 0);
   el.innerHTML = `<div class="rmodal" role="dialog" aria-modal="true" aria-label="Quest report"><div class="rmhead"><b>${final ? "Quest report" : "Status report"}${name ? ` · ${esc(name)}` : ""}</b><span class="sub">${esc(d?.cover?.label || "")}</span><span class="sp"></span><button class="close-x" data-report-close aria-label="Close">✕</button></div><aside class="rside">${side}</aside><div class="rpreview">${body}</div><div class="rmfoot">${foot}</div></div>`;
@@ -3779,6 +3799,50 @@ async function markComment(id, field, on) {
   if (c) { if (on) c[field] = true; else delete c[field]; }
   render();
   if (field === "answer") toast(on ? "Answered in the next report" : "Taken out of the next report");
+}
+async function sendReply(id) {
+  const text = (S.reply?.text || "").trim();
+  if (!text) return toast("Write a reply first");
+  const r = await fetch(`/report-reply/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text }).catch(() => null);
+  if (r?.status === 409) return toast(NO_ORCHESTRATOR());
+  if (r?.status === 413) return toast("That reply is too long: 4000 bytes at most");
+  if (!r?.ok) return toast(r ? `Couldn't queue the reply: ${r.status}` : SERVER_DOWN);
+  const c = objs(questOf()?.reportComments).find((x) => String(x.id) === id);
+  if (c) c.reply = { text, at: new Date().toISOString(), status: "queued" };
+  S.reply = null;
+  render();
+  toast("Reply queued: the orchestrator posts it to the report document");
+}
+const COMMENTS_SEEN = "podium-comments-seen";
+function noticeComments() {
+  const all = objs(questOf()?.reportComments).filter((c) => c.id != null);
+  let kept = null;
+  if (!S.commentsSeen) { try { kept = JSON.parse(readRun(COMMENTS_SEEN)); } catch { kept = null; } }
+  const first = !S.commentsSeen;
+  if (first) S.commentsSeen = new Set(Array.isArray(kept) ? kept.map(String) : []);
+  const fresh = all.filter((c) => !S.commentsSeen.has(String(c.id)));
+  if (!fresh.length) return;
+  fresh.forEach((c) => S.commentsSeen.add(String(c.id)));
+  writeRun(COMMENTS_SEEN, JSON.stringify([...S.commentsSeen]));
+  if (first && !Array.isArray(kept)) return;
+  const report = lastReport(questOf())?.name || "the last report";
+  const msg = fresh.length === 1 ? `💬 New comment from ${fresh[0].author || "someone"} on ${report}` : `💬 ${fresh.length} new comments on ${report}`;
+  S.commentAlert = (S.commentAlert || 0) + fresh.length;
+  toast(msg);
+  $("toast").classList.add("alert");
+  if (notifyOn() && document.visibilityState !== "visible") new Notification(`Podium · ${S.project.project.title}`, { body: msg, tag: "podium-comments" });
+}
+function clearCommentAlert() {
+  if (!S.commentAlert) return;
+  S.commentAlert = 0;
+  renderAttention();
+}
+function watchCommentCard() {
+  S.commentObserver?.disconnect?.();
+  const card = S.commentAlert && typeof IntersectionObserver !== "undefined" ? document.querySelector(".rcomments") : null;
+  if (!card?.nodeType) return;
+  S.commentObserver = new IntersectionObserver(([e]) => { if (e.isIntersecting) clearCommentAlert(); });
+  S.commentObserver.observe(card);
 }
 function questSheet() {
   const P = S.project, q = P.project.quest, tasks = q.tasks || [];
@@ -3973,7 +4037,7 @@ function followLink() {
   goTo(r).catch(() => toast("Couldn't open that link"));
 }
 let toastT;
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("alert"); t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); }
 
 document.addEventListener("click", (ev) => {
   if (S.stateMenu && !ev.target.closest("#state-filter")) setStateMenu(false);
@@ -3993,8 +4057,12 @@ document.addEventListener("click", (ev) => {
   const sk = ev.target.closest("[data-state-pick]");
   if (sk) { setStatePick(S.statePick === sk.dataset.statePick ? null : sk.dataset.statePick); return; }
   if (S.statePick && !ev.target.closest(".state-menu")) setStatePick(null);
-  const rr = ev.target.closest("[data-report-reply]");
-  if (rr) { markComment(rr.dataset.reportReply, "handled", true); if (rr.tagName !== "A") ev.preventDefault(); return; }
+  if (ev.target.closest(".rcomments, #toast.alert")) clearCommentAlert();
+  const ro = ev.target.closest("[data-reply-open]");
+  if (ro) { S.reply = { id: ro.dataset.replyOpen, text: String(S.reply?.id) === ro.dataset.replyOpen ? S.reply.text : "" }; render(); document.querySelector("[data-reply-text]")?.focus?.(); return; }
+  if (ev.target.closest("[data-reply-cancel]")) { S.reply = null; render(); return; }
+  const rs = ev.target.closest("[data-reply-send]");
+  if (rs) { sendReply(rs.dataset.replySend); return; }
   if (ev.target.closest("a[href]")) return;
   if (ev.target.closest("a.pr")) return;
   if (ev.target.closest("[data-report-new]")) { openReportStart(); return; }
@@ -4022,7 +4090,7 @@ document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-report-pdf]")) { window.print(); return; }
   if (ev.target.closest("[data-report-copy]")) { if (S.report?.draft) copyText(reportText(S.report.draft), "Copied as text, ready for Slack"); return; }
   if (ev.target.closest("[data-report-publish]")) { publishReport(); return; }
-  if (ev.target.closest("[data-report-comments]")) { reportPost("/report-comments", "Queued: the orchestrator reads the comments in Outline again"); return; }
+  if (ev.target.closest("[data-report-comments]")) { reportPost("/report-comments", "Queued: the orchestrator reads the comments again"); return; }
   const ra = ev.target.closest("[data-report-answer]");
   if (ra) { markComment(ra.dataset.reportAnswer, "answer", !ra.classList.contains("on")); return; }
   if (ev.target.closest("#report, #report-start, .rcomments")) return;
@@ -4148,6 +4216,7 @@ function setSearch(open) {
   $("q").value = ""; S.query = ""; applyFilter(); $("q").blur();
 }
 $("search-toggle").addEventListener("click", () => setSearch($("map-search").hidden));
+document.addEventListener("input", (ev) => { if (ev.target.dataset?.replyText !== undefined && S.reply) S.reply.text = ev.target.value; });
 $("q").addEventListener("input", (ev) => { S.query = ev.target.value; applyFilter(); });
 document.addEventListener("change", (ev) => {
   const t = ev.target;

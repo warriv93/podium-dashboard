@@ -36,15 +36,17 @@ its only writer), so the orchestrator leaves it alone, and returns the extension
 DELETE /handoff/<story> takes it back.
 
 POST /<action>/<id> queues a request: the core's actions (assign, plan, build-all, stop, confirm, reverse,
-domain-story, claim, share, report, report-publish, report-comments) and the extension's ACTIONS. POST /share, which takes no id, asks the orchestrator to
+domain-story, claim, share, report, report-publish, report-comments, report-reply) and the extension's ACTIONS. POST /share, which takes no id, asks the orchestrator to
 share the run with a colleague, or, once it syncs, to print the colleague's steps again. confirm and reverse take an assumption's number as `podium
 assumptions` prints it (`<n>`, or `t<n>` for a run's older top-level ones in a run with one state per person) or
 `all`, every open one not yet answered. POST /build-all/<milestone> and /stop/<milestone> queue that milestone's
 build-all and its stop: each milestone has its own. Bare, from an older page, they name the active milestone.
 
 The quest report (README, Quest report): POST /report?cover=since|all|<YYYY-MM-DD> asks the orchestrator to draft one,
-queued with its `cover`; POST /report-publish to publish the ready draft to Outline, POST /report-comments to read the
-comments on the last report again. None takes an id. PUT /report-draft?path=<draft> saves the page's edits to the
+queued with its `cover`; POST /report-publish to publish the ready draft, POST /report-comments to read the
+comments on the last report again. None takes an id. POST /report-reply/<id>, with the reply as its plain-text body (4000
+bytes at most, 413 over), stores it on that comment of `project.quest.reportComments` as `reply: {text, at, status:
+"queued"}` and queues a request carrying the comment's id for the orchestrator to post; 404 for an unknown comment. PUT /report-draft?path=<draft> saves the page's edits to the
 draft, a JSON object under 256 KB, only to `project.quest.report.draft`, a .json file of the run dir's reports/, and only
 while it is ready.
 POST /report-comment/<id>?answer=1|0 or ?handled=1|0 marks a comment of `project.quest.reportComments`. Neither needs a
@@ -138,6 +140,7 @@ MILESTONE_ACTIONS = {"plan", "build-all", "stop", "claim", "proceed"}
 RUN_ACTIONS = {"share", "report", "report-publish", "report-comments"}
 REPORT_COVER = re.compile(r"^(since|all|\d{4}-\d{2}-\d{2})$")
 REPORT_DRAFT_MAX = 256 * 1024
+REPORT_REPLY_MAX = 4000
 NO_PROMPT = "no orchestrator extension prompt"
 PORT = 8765
 PORTS = 20
@@ -782,6 +785,8 @@ def make_handler(root):
             action = parts[0] if parts else ""
             if action == "asana":
                 return self.link_asana(parts[1] if len(parts) > 1 else None, parse_qs(url.query).get("url", [""])[0].strip())
+            if action == "report-reply":
+                return self.report_reply(urllib.parse.unquote(url.path[len("/report-reply/"):]))
             if action == "asana-done":
                 return self.asana_done(parts[1] if len(parts) > 1 else "", parse_qs(url.query).get("choice", [""])[0])
             story = "/".join(parts[1:]) or None
@@ -880,6 +885,30 @@ def make_handler(root):
                 c.pop(field, None)
             p.save()
             self.reply(200, {"id": c.get("id"), field: value == "1"})
+
+        def report_reply(self, cid):
+            """POST /report-reply/<id> with the reply as its plain-text body: stores it on that comment of the quest
+            report as queued and asks the orchestrator to post it."""
+            p = load_podium(root)
+            c = next((c for c in report_of(p, "reportComments", list) if isinstance(c, dict) and str(c.get("id")) == cid), None)
+            if not c:
+                return self.reply(404, {"error": "unknown comment"})
+            try:
+                size = int(self.headers.get("Content-Length") or "")
+            except ValueError:
+                return self.reply(411, {"error": "a reply needs its Content-Length"})
+            if size > REPORT_REPLY_MAX:
+                return self.reply(413, {"error": "the reply is over 4000 bytes"})
+            try:
+                text = self.rfile.read(size).decode("utf-8").strip()
+            except UnicodeDecodeError:
+                return self.reply(400, {"error": "the reply is not text"})
+            if not text:
+                return self.reply(400, {"error": "the reply is empty"})
+            now = NOW()
+            c["reply"] = {"text": text, "at": now, "status": "queued"}
+            p.save()
+            self.queue({"action": "report-reply", "story": cid, "at": now})
 
         def do_DELETE(self):
             if self.path.startswith("/handoff/"):

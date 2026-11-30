@@ -164,21 +164,22 @@ Beside it, a run with two or more people shows one avatar each (everyone in `pod
 
 ## Quest report
 
-The quest tile's **📄 New status report** (**📄 New quest report** once the quest's last week has ended) asks the orchestrator for a report on the quest for product, UX and management, to read through in the Podium and publish to Outline. A start dialog picks what it covers: since the last report (the default during the quest, offered once there is one), the whole quest (the default once it ended) or from a date. The tile links the newest published report and, while there is one, the draft.
+The quest tile's **📄 New status report** (**📄 New quest report** once the quest's last week has ended) asks the orchestrator for a report on the quest for product, UX and management, to read through in the Podium and publish as a commentable document. A start dialog picks what it covers: since the last report (the default during the quest, offered once there is one), the whole quest (the default once it ended) or from a date. The tile links the newest published report (with a small History link to its archive page, when it has one) and, while there is one, the draft.
 
 The page queues these requests; `podium watch` prints them as `REQUEST …` and `podium requests` as `LIST …`, none with an id:
 
     REQUEST report cover=since           draft a report on what changed since the last one
     REQUEST report cover=all             draft one on the whole quest
     REQUEST report cover=2026-11-06      draft one on what changed from that date
-    REQUEST report-publish               publish the ready draft to Outline
+    REQUEST report-publish               publish the ready draft
     REQUEST report-comments              read the comments on the published reports again
+    REQUEST report-reply <comment id>    post the reply stored on that comment
 
-Each needs a running watcher (409 otherwise). The orchestrator answers them through `project.quest` in podium.json:
+Each needs a running watcher (409 otherwise). The server cannot read the document's comments, so `podium watch` also prints `REQUEST report-comments` itself every 10 minutes (the first 10 minutes after it starts, none when the page asked within the last 10) while the newest report has a `url` and was published under 14 days ago. The orchestrator answers them through `project.quest` in podium.json:
 
 - `report`: the report being written, `{"draft": "reports/<slug>.json", "status": "drafting" | "ready" | "publishing" | "published", "name": "Sync 2026-11-20", "url": "<Outline URL, once published>"}`. The draft is a file of the run dir's `reports/`; the page shows it while `ready`, a "being written" state while `drafting`, and a spinner on Publish while `publishing`.
-- `reports`: the published ones, oldest first, `[{"name", "url", "publishedAt"}]`; the orchestrator appends one on each publish.
-- `reportComments`: the Outline comments on them, `[{"id", "author", "role", "quote", "body", "at", "url", "answer"?: true, "handled"?: true}]`. The tile lists those not handled. **Answer in the next report** sets `answer` (the next draft answers it under `answers`); **Reply in Outline ↗** opens `url` and sets `handled`. The page writes both straight to podium.json (`POST /report-comment/<id>?answer=1|0`, `?handled=1|0`), with no watcher.
+- `reports`: the published ones, oldest first, `[{"name", "url", "publishedAt", "archive"?, "doc"?}]`; the orchestrator appends one on each publish. `url` is the commentable document and `archive` an optional archive page (Outline), linked as History. `doc` is `{id, tab, body}`, the document's ids, which the agent uses to fetch comments; the page ignores it.
+- `reportComments`: the comments on them, `[{"id", "author", "role", "quote", "body", "at", "url", "report", "guest"?: true, "thread", "seq", "answer"?: true, "reply"?: {"text", "at", "status": "queued" | "sent"}, "handled"?: true}]`. `report` is the report's name (the card shows it when comments span several reports), `guest` marks a commenter outside the document owner's organisation, `thread` is the id of the thread's first comment, and `seq` is the document's comment sequence number, which the agent uses to fetch only newer comments; the page ignores `thread` and `seq`. The tile lists those not handled. **Answer in the next report** sets `answer` (the next draft answers it under `answers`); **Reply** opens a text box, and Send posts the text (`POST /report-reply/<id>`, plain text, 4000 bytes at most) which the server stores as `reply` with status `queued` and queues as `report-reply <id>`; it needs a watcher. The orchestrator posts it to the document, then sets `reply.status` to `sent` and `handled`. The card shows "Reply queued: …" or "Replied: …". `answer` is written straight to podium.json (`POST /report-comment/<id>?answer=1|0`, `?handled=1|0`), with no watcher. A comment the page has not seen before raises a toast and a `(💬 n)` tab title prefix until the card is seen.
 
 The draft, `reports/<slug>.json`, is what the page renders and what gets published. Every field is optional but `name`, `kind` and `tiers`:
 

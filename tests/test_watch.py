@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 import unittest.mock
+from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -128,6 +129,16 @@ class Lines(Watcher):
         self.append(path, json.dumps({"action": "report-publish", "story": None, "at": "t"}))
         self.assertEqual(self.lines(w), ["REQUEST report cover=since", "REQUEST report-publish"])
         self.assertEqual(self.requests(), ["LIST report cover=2026-11-06"])
+
+    def test_prints_a_report_reply_request_with_its_comment_id_and_requests_lists_one_it_missed(self):
+        self.assertEqual(self.requests(), [])
+        path = self.pod("requests.jsonl")
+        self.append(path, json.dumps({"action": "report-reply", "story": "c1", "at": "t"}))
+        w = self.start()
+        self.started()
+        self.append(path, json.dumps({"action": "report-reply", "story": "c2", "at": "t"}))
+        self.assertEqual(self.lines(w), ["REQUEST report-reply c2"])
+        self.assertEqual(self.requests(), ["LIST report-reply c1"])
 
     def test_prints_a_storys_committed_line_but_not_its_other_stages(self):
         progress = self.pod("stories", "M1", "S1.progress")
@@ -357,3 +368,43 @@ class Synced(Watcher):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReportComments(Watcher):
+    NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc).timestamp()
+
+    def podium_with(self, reports):
+        return Podium(self.run_at(self.run_dir, {**DATA, "project": {"title": "T", "quest": {"reports": reports}}}))
+
+    def report(self, published, **more):
+        return {"name": "Sync", "url": "https://doc.example/a", "publishedAt": published, **more}
+
+    def test_a_fresh_report_with_a_url_is_in_season_for_14_days(self):
+        day = 86400
+        for published, at, season in (("2026-11-30", self.NOW, True), ("2026-11-16T12:00:01Z", self.NOW, True),
+                                      ("2026-11-16T12:00:00Z", self.NOW, False), ("2026-11-17", self.NOW + day, False)):
+            p = self.podium_with([self.report(published)])
+            self.assertEqual(watch.report_in_season(p, at), season, (published, at))
+
+    def test_only_the_newest_report_counts_and_it_needs_a_url_and_a_readable_date(self):
+        old, new = self.report("2026-11-01"), self.report("2026-11-29")
+        self.assertFalse(watch.report_in_season(self.podium_with([new, {**self.report("2026-11-30"), "url": ""}]), self.NOW))
+        self.assertFalse(watch.report_in_season(self.podium_with([new, old, self.report("junk"), None]), self.NOW + 20 * 86400))
+        self.assertTrue(watch.report_in_season(self.podium_with([old, new]), self.NOW))
+        self.assertFalse(watch.report_in_season(self.podium_with([]), self.NOW))
+        self.assertFalse(watch.report_in_season(self.podium_with([{"name": "x", "publishedAt": "2026-11-29"}]), self.NOW))
+
+    def test_the_request_comes_each_10_minutes_not_before_and_only_in_season(self):
+        p = self.podium_with([self.report("2026-11-29")])
+        self.assertEqual(watch.comments_turn(p, self.NOW, self.NOW + 599), ([], self.NOW))
+        self.assertEqual(watch.comments_turn(p, self.NOW, self.NOW + 600), (["REQUEST report-comments"], self.NOW + 600))
+        stale = self.podium_with([self.report("2026-10-01")])
+        self.assertEqual(watch.comments_turn(stale, self.NOW, self.NOW + 600), ([], self.NOW + 600))
+        self.assertEqual(watch.comments_turn(None, self.NOW, self.NOW + 600), ([], self.NOW + 600))
+
+    def test_a_watcher_with_a_fresh_report_does_not_ask_for_comments_right_at_the_start(self):
+        self.podium_with([self.report(datetime.now(timezone.utc).strftime("%Y-%m-%d"))])
+        w = self.start()
+        self.started()
+        self.append(self.pod("requests.jsonl"), json.dumps({"action": "share", "story": None}))
+        self.assertEqual(self.lines(w), ["REQUEST share"])

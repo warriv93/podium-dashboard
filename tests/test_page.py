@@ -1531,7 +1531,7 @@ class HostileRun(unittest.TestCase):
     def test_publishing_shows_a_spinner_until_the_run_says_published_then_toasts_and_gives_up_after_a_wait(self):
         page = open(PAGE).read()
         self.assertIn('<button class="rbtn primary busy" disabled aria-busy="true"><span class="rspin"></span>Publishing…</button>', page)
-        self.assertIn('if (S.reportPublishing && published) { S.reportPublishing = 0; toast(`Published “${name}” to Outline`); }', page)
+        self.assertIn('if (S.reportPublishing && published) { S.reportPublishing = 0; toast(`Published “${name}”`); }', page)
         self.assertIn('const publishing = !published && (!!S.reportPublishing || r?.status === "publishing");', page)
         self.assertIn('if (!(await reportPost("/report-publish", ""))) { S.reportPublishing = 0; renderReport(); return; }', page)
         self.assertIn('const PUBLISH_WAIT = 5 * 60 * 1000;', page)
@@ -1598,20 +1598,106 @@ class HostileRun(unittest.TestCase):
         self.maps(probe=f"reportTools({json.dumps(quest)}, new Date(2026, 10, 20, 12))")
         self.assertNotIn("rlast", self.probe())
 
-    def test_the_comments_card_shows_only_the_unhandled_comments_with_their_answer_state(self):
+    def test_the_comments_card_shows_only_the_unhandled_comments_with_their_answer_and_reply_state(self):
         comments = [{"id": "c1", "author": "Maria Ek", "role": "Product", "quote": "q1", "body": "first", "url": "https://outline.example/c1"},
-                    {"id": "c2", "author": "Jonna Lund", "body": "second", "answer": True, "url": JS},
-                    {"id": "c3", "author": "Old", "body": "third", "handled": True}, X]
+                    {"id": "c2", "author": "Jonna Lund", "body": "second", "answer": True, "url": JS,
+                     "reply": {"text": "On it", "at": "t", "status": "queued"}},
+                    {"id": "c3", "author": "Old", "body": "third", "handled": True},
+                    {"id": "c4", "author": "Ola", "body": "fourth", "reply": {"text": "Done", "at": "t", "status": "sent"}}, X]
         self.maps(probe=f"reportComments({json.dumps({'reportComments': comments})})")
         card = self.probe()
-        self.assertIn("💬 2 questions", card)
-        self.assertEqual(re.findall(r"<div>(first|second|third)</div>", card), ["first", "second"])
+        self.assertIn("💬 3 questions", card)
+        self.assertEqual(re.findall(r"<div>(first|second|third|fourth)</div>", card), ["first", "second", "fourth"])
         self.assertIn('<button data-report-answer="c1">Answer in the next report</button>', card)
         self.assertIn('<button data-report-answer="c2" class="on">✓ Answered in the next report</button>', card)
-        self.assertIn('<a href="https://outline.example/c1" target="_blank" rel="noopener" data-report-reply="c1">Reply in Outline ↗</a>', card)
-        self.assertIn('<button data-report-reply="c2">Mark handled</button>', card)
+        self.assertEqual(re.findall(r'<button data-reply-open="(c\d)">Reply</button>', card), ["c1", "c2", "c4"])
+        self.assertIn('<a class="rc-small" href="https://outline.example/c1" target="_blank" rel="noopener">Open ↗</a>', card)
+        self.assertEqual(card.count(">Open ↗<"), 1)
+        self.assertIn("Reply queued: On it", card)
+        self.assertIn("Replied: Done", card)
+        self.assertNotIn("Reply in Outline", card)
+        self.assertNotIn("<textarea", card)
         self.maps(probe=f"reportComments({json.dumps({'reportComments': [comments[2]]})})")
         self.assertEqual(self.probe(), "")
+
+    def test_the_comments_card_header_opens_the_report_and_names_the_report_per_comment_only_across_several_and_tags_guests(self):
+        reports = [{"name": "Sync B", "url": "https://doc.example/b", "publishedAt": "2026-11-13"}]
+        one = [{"id": "c1", "author": "A", "body": "x", "report": "Sync B"}, {"id": "c2", "author": "G", "body": "y", "report": "Sync B", "guest": True}]
+        self.maps(probe=f"reportComments({json.dumps({'reports': reports, 'reportComments': one})})")
+        card = self.probe()
+        self.assertIn('<a href="https://doc.example/b" target="_blank" rel="noopener">Open the report ↗</a>', card)
+        self.assertNotIn("Open in Outline", card)
+        self.assertNotIn("Sync B ·", card)
+        self.assertEqual(card.count('<span class="rc-guest">guest</span>'), 1)
+        many = [one[0], {**one[1], "report": "Sync A"}]
+        self.maps(probe=f"reportComments({json.dumps({'reports': reports, 'reportComments': many})})")
+        card = self.probe()
+        self.assertIn("· Sync B", card)
+        self.assertIn("· Sync A", card)
+
+    def test_the_tile_links_the_archive_as_history_when_the_newest_report_has_one(self):
+        report = {"name": "Sync", "url": "https://doc.example/b", "publishedAt": "2026-11-13", "archive": "https://outline.example/a"}
+        self.maps(probe=f"reportTools({json.dumps({'reports': [report]})}, new Date(2026, 10, 20, 12))")
+        self.assertIn('<a class="rhist" href="https://outline.example/a" target="_blank" rel="noopener">History ↗</a>', self.probe())
+        del report["archive"]
+        self.maps(probe=f"reportTools({json.dumps({'reports': [report]})}, new Date(2026, 10, 20, 12))")
+        self.assertNotIn("History", self.probe())
+
+    def test_reply_opens_a_box_keeps_its_text_across_renders_and_send_posts_the_text_as_the_body(self):
+        comments = [{"id": "c1", "author": "A", "body": "x"}]
+        run = self.report_run(comments=comments)
+        self.maps(run, probe='(() => { S.reply = { id: "c1", text: "draft" }; return reportComments(questOf()); })()')
+        card = self.probe()
+        self.assertIn('<textarea data-reply-text="c1" aria-label="Your reply" maxlength="4000">draft</textarea>', card)
+        self.assertIn('<button data-reply-send="c1">Send</button><button data-reply-cancel>Cancel</button>', card)
+        self.maps(run, probe='(async () => { const sent = []; globalThis.fetch = async (p, o) => { sent.push([p, o.method, o.body]); return { ok: true, status: 202 }; };'
+                             ' S.reply = { id: "c1", text: "  thanks  " }; await sendReply("c1"); const c = questOf().reportComments[0];'
+                             ' return [sent, c.reply.text, c.reply.status, S.reply]; })()')
+        sent, text, status, left = self.probe()
+        self.assertEqual((sent, text, status, left), ([["/report-reply/c1", "POST", "thanks"]], "thanks", "queued", None))
+
+    def test_a_reply_the_server_refuses_stays_open_and_says_why(self):
+        run = self.report_run(comments=[{"id": "c1", "author": "A", "body": "x"}])
+        self.maps(run, probe='(async () => { const out = []; for (const status of [409, 413]) { globalThis.fetch = async () => ({ ok: false, status });'
+                             ' S.reply = { id: "c1", text: "t" }; await sendReply("c1"); out.push([$("toast").textContent, !!S.reply, questOf().reportComments[0].reply ?? null]); } return out; })()')
+        (a, b) = self.probe()
+        self.assertIn("orchestrator", a[0].lower())
+        self.assertEqual(a[1:], [True, None])
+        self.assertIn("4000", b[0])
+        self.assertEqual(b[1:], [True, None])
+
+    def comment_alert(self, stored, added, **kw):
+        run = self.report_run(comments=[{"id": "c1", "author": "A", "body": "x"}], reports=[{"name": "Sync B", "url": "https://doc.example/b", "publishedAt": "2026-11-13"}])
+        adds = json.dumps(added)
+        self.maps(run, localStorage={"podium-comments-seen:api": stored} if stored else {},
+                  probe=f'(() => {{ const put = {{}}; localStorage.setItem = (k, v) => {{ put[k] = v; }}; const before = [S.commentAlert || 0, document.title];'
+                        f' questOf().reportComments.push(...{adds}); render(); return [before, S.commentAlert || 0, $("toast").textContent, document.title, put["podium-comments-seen:api"]]; }})()', **kw)
+        return self.probe()
+
+    def test_the_first_load_marks_every_comment_seen_and_a_new_one_after_it_toasts_and_prefixes_the_tab_title(self):
+        before, n, toast, title, kept = self.comment_alert(None, [{"id": "c2", "author": "Maria", "body": "y"}])
+        self.assertEqual(before[0], 0)
+        self.assertNotIn("💬", before[1])
+        self.assertEqual((n, toast, kept), (1, "💬 New comment from Maria on Sync B", '["c1","c2"]'))
+        self.assertTrue(title.startswith("(💬 1) "), title)
+
+    def test_several_new_comments_make_one_toast_and_ones_seen_in_an_earlier_visit_stay_quiet(self):
+        added = [{"id": "c2", "author": "M", "body": "y"}, {"id": "c3", "author": "N", "body": "z"}, {"id": "c4", "author": "O", "body": "w"}]
+        _, n, toast, title, _ = self.comment_alert(None, added)
+        self.assertEqual((n, toast), (3, "💬 3 new comments on Sync B"))
+        self.assertTrue(title.startswith("(💬 3) "), title)
+        before, n, _, _, _ = self.comment_alert('["c1", "c2"]', [{"id": "c2", "author": "M", "body": "y"}])
+        self.assertEqual(n, 0)
+
+    def test_the_alert_ends_when_the_card_is_seen_or_the_toast_clicked(self):
+        page = open(PAGE).read()
+        self.assertIn('if (ev.target.closest(".rcomments, #toast.alert")) clearCommentAlert();', page)
+        self.assertIn("new IntersectionObserver(([e]) => { if (e.isIntersecting) clearCommentAlert(); })", page)
+        self.maps(self.report_run(comments=[{"id": "c1", "author": "A", "body": "x"}]),
+                  probe='(() => { S.commentAlert = 2; renderAttention(); const on = document.title; clearCommentAlert(); return [on, S.commentAlert, document.title]; })()')
+        on, left, off = self.probe()
+        self.assertTrue(on.startswith("(💬 2) "))
+        self.assertEqual((left, "💬" in off), (0, False))
 
     def test_the_tile_and_its_comments_render_hostile_report_data_as_text(self):
         run = self.report_run({"status": "ready", "draft": X, "name": X},
