@@ -437,6 +437,7 @@ a.wchip { color: inherit; text-decoration: none; }
 .fms.moved .fidrow::before { content: "→" / "Moved"; }
 .fms.dropped .fidrow::before { content: "–" / "Dropped"; }
 .fms :is(.sid, .repo), .fms .foot .badge:not([data-reveal]) { background: none; padding-left: 0; padding-right: 0; }
+.fms .fdesc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; color: var(--text-3); }
 .fms .fincl { font-size: 11px; color: var(--text-3); }
 .fms .fcost { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .infra { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--gray-soft); color: var(--text-3); cursor: help; }
@@ -1865,13 +1866,13 @@ function decisionStrip(E, decs, all) {
   const toggle = shut.length ? ` · <button class="dclosed" data-decisions-closed="${esc(E.id)}" aria-expanded="${!!showShut}">${shut.length} closed</button>` : "";
   return `<div class="fdecs"><span class="dhead">Decisions · ${open.length} open${toggle}</span>${cards}${showShut ? shut.map(closedDecisionRow).join("") : ""}</div>`;
 }
-const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(m.id)}">Plan</button>${copyBtn("plan", m.id)}</span>` : "");
+const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(m.id)}">Plan</button></span>` : "");
 function fullMs(m, all) {
   const st = fullStatus(m, all), stories = m.stories || [];
   const merged = stories.filter(isMerged).length;
   const left = depsLeft(m, all);
   const pick = (badge) => (S.open === m.id && canExpand(m) ? statusPick(m, badge) : badge);
-  let foot;
+  let foot, plan = "";
   if (isResearch(m)) foot = st === "done" ? `<span class="badge done">Answered</span>` : `<span class="badge research">Research</span><span>${esc(m.asana?.assignee || "")}</span>`;
   else if (st === "moved") foot = movedPill(m, all) || `<span class="badge moved">Moved</span>`;
   else if (st === "dropped") foot = pick(`<span class="badge dropped">Dropped</span>`);
@@ -1879,11 +1880,11 @@ function fullMs(m, all) {
   else if (st === "working") foot = msWaiting(m) ? `${msWaits(m) ? `<span class="pulse amber"></span>` : ""}<span class="badge needs">${waitLabel(m)}</span><span>${msDoing(m)}</span>`
     : `<span class="pulse"></span><span class="badge working">${planning(m) ? "Planning in progress" : "Working on"}</span><span>${msDoing(m)}${stories.length ? ` · ${merged}/${stories.length} merged` : ""}</span>`;
   else if (planAsked(m)) foot = `<span class="pulse"></span>${pick(`<span class="badge working">Planning requested</span>`)}<span>the orchestrator picks it up</span>`;
-  else if (grilledWaits(m)) foot = `${pick(`<span class="badge grilled">Grilled</span>`)}<span>${esc(grilledWaits(m))}</span>${grilledWaits(m) === "ready to plan" ? planBtns(m) : ""}`;
+  else if (grilledWaits(m)) foot = `${pick(`<span class="badge grilled">Grilled</span>`)}<span>${esc(grilledWaits(m))}</span>`, plan = grilledWaits(m) === "ready to plan" ? planBtns(m) : "";
   else if (left.length) foot = pick(`<span class="badge waiting">Needs ${esc(waitIds(left))}</span>`);
-  else foot = `${pick(`<span class="badge ${UNSTARTED.includes(st) ? st : "ready"}">${{ __proto__: null, draft: "Draft", later: "Later" }[st] || "Ready"}</span>`)}${planBtns(m)}`;
+  else foot = pick(`<span class="badge ${UNSTARTED.includes(st) ? st : "ready"}">${{ __proto__: null, draft: "Draft", later: "Later" }[st] || "Ready"}</span>`), plan = planBtns(m);
   const cls = `${st === "working" && msWaits(m) ? "waits" : esc(st)}${waitingOn(m).length ? " waitfor" : ""}`;
-  if (S.open === m.id && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaiting(m) && stories.length ? msPrPills(m) : foot)}${msBody(m)}</div>`;
+  if (S.open === m.id && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaiting(m) && stories.length ? msPrPills(m) : foot + plan)}${msBody(m)}</div>`;
   const map = storyIndex(m);
   const dotted = wavesOf(stories).flat().map((s) => [s, viewStatus(s, map, m.id)]);
   const shown = dotted.length > DOT_ROOM ? dotted.slice(0, DOT_ROOM - 2) : dotted, rest = dotted.slice(shown.length);
@@ -1893,7 +1894,7 @@ function fullMs(m, all) {
   const go = expands ? `data-expand-ms="${esc(m.id)}"` : `data-open="${esc(m.id)}"`;
   const title = expands ? `<button class="title" data-open="${esc(m.id)}">${esc(m.title)}</button>` : `<span class="title">${esc(m.title)}</span>`;
   const sid = expands ? `<span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>` : `<span class="sid">${esc(m.id)}</span>`;
-  return `<div class="fms ${cls}${isResearch(m) ? " research" : ""}" ${go} data-id="${esc(m.id)}" tabindex="0"${expands ? ` aria-expanded="false"` : ""}><div class="ftop"><span class="fid"><span class="fidrow">${sid}${prioPill(m)}${infraTag(m)}</span>${ownerOrClaim(m)}</span><span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span></div>${title}${msCardRepos(m)}<div class="foot">${foot}${waitPills(m)}${overlapPills(m)}</div>${includesLine(m)}${st === "done" ? cardCost(m) : ""}${dots}</div>`;
+  return `<div class="fms ${cls}${isResearch(m) ? " research" : ""}" ${go} data-id="${esc(m.id)}" tabindex="0"${expands ? ` aria-expanded="false"` : ""}><div class="ftop"><span class="fid"><span class="fidrow">${sid}${prioPill(m)}${infraTag(m)}</span>${ownerOrClaim(m)}</span><span class="ftools">${asanaBtn(m, true)}</span></div>${title}${msCardRepos(m)}<div class="foot">${foot}${waitPills(m)}${overlapPills(m)}</div>${includesLine(m)}${st === "done" ? cardCost(m) : ""}${dots}</div>`;
 }
 function cardCost(m) {
   const c = msCost(m), line = costLine(c, { wall: false, here: "", time: shortDur });
@@ -1964,6 +1965,7 @@ async function setMsState(id, to) {
   toast(`${id} ${STATE_DOING[to][1]}`);
   render();
 }
+const msDesc = (m) => ((t) => (t ? `<span class="fdesc">${esc(t)}</span>` : ""))(m.summary || m.goal);
 function openHead(m, foot) {
   const stories = m.stories || [], merged = stories.filter(isMerged).length, waits = waitPills(m) + overlapPills(m);
   const working = stories.filter((s) => ["working", "approval"].includes(s.status)).map((s) => s.id);
@@ -1972,7 +1974,7 @@ function openHead(m, foot) {
     : msBuildAll(m) ? `<button class="btn ghost" data-act="stop" data-id="${esc(m.id)}">Stop after this wave</button>`
     : `<button class="btn" data-act="build-all" data-id="${esc(m.id)}">Build all</button>`;
   const stat = stories.length ? `<span class="ostat"><b>${merged}</b> of ${stories.length} merged${working.length ? ` · <span class="owork">Working on ${esc(working.join(", "))}</span>` : ""}</span>` : "";
-  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>${prioPick(m.id, m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(m.id)}" tabindex="0">${esc(m.title)}</span>${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
+  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>${prioPick(m.id, m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(m.id)}" tabindex="0">${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
 }
 function keeps(ms, story) {
   const n = needsTarget();

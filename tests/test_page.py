@@ -2703,6 +2703,40 @@ class HostileRun(unittest.TestCase):
         self.assertIn('<button class="title" data-open="M3">', cards["M3"])
         self.assertNotIn("role=", cards["M3"].split(">")[0])
 
+    @staticmethod
+    def action_run(**fields):
+        run = json.loads(json.dumps(OPEN_RUN))
+        run["orchestrator"] = {"name": "o", "command": "/o"}
+        run["epics"][1]["milestones"][1].update(deps=[], mock={"url": "http://127.0.0.1:8766/mock/"}, **fields)
+        return run
+
+    def milestone_cards(self, run, expand=None):
+        maps, _ = self.maps(run, probe=f'(expand("{expand}"), 0)' if expand else None)
+        html = maps[-1]
+        return {re.search(r'data-id="([^"]*)"', c).group(1): c for c in re.split(r'(?=<div class="fms )', html)[1:]}
+
+    def test_a_milestone_card_never_carries_a_copy_button(self):
+        for expand in (None, "M3"):
+            cards = self.milestone_cards(self.action_run(), expand)
+            for card in cards.values():
+                self.assertNotIn('data-copy', card)
+
+    def test_a_closed_card_shows_no_mock_plan_or_story_and_an_expanded_one_shows_all_three(self):
+        closed = self.milestone_cards(self.action_run())["M3"]
+        for marker in ("mockbtn", 'data-act="plan"', "dsbtn"):
+            self.assertNotIn(marker, closed)
+        opened = self.milestone_cards(self.action_run(), "M3")["M3"]
+        for marker in ("mockbtn", 'data-act="plan" data-id="M3"', 'data-act="domain-story" data-id="M3"'):
+            self.assertIn(marker, opened)
+
+    def test_the_summary_shows_under_the_title_of_an_expanded_card_only_and_falls_back_to_the_goal(self):
+        for fields, said in (({"summary": "What it changes", "goal": "Why"}, "What it changes"), ({"goal": "Why we do it"}, "Why we do it")):
+            run = self.action_run(**fields)
+            self.assertNotIn("fdesc", self.milestone_cards(run)["M3"])
+            opened = self.milestone_cards(run, "M3")["M3"]
+            self.assertIn(f'<span class="fdesc">{said}</span>', opened)
+        self.assertNotIn("fdesc", self.milestone_cards(self.action_run(), "M3")["M3"])
+
     def test_an_open_cards_id_opens_the_side_panel_like_its_title(self):
         maps, _ = self.maps(probe='(expand("M3"), 0)')
         self.assertIn('<span class="sid" data-open="M3">M3</span>', self.open_card(maps[-1]))
