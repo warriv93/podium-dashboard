@@ -94,8 +94,10 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size:
 @media (max-width: 600px) { .theme button { padding: 4px 7px; } }
 .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .eyebrow .live { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11.5px; }
-.restart { margin-left: 8px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; text-transform: none; letter-spacing: 0; cursor: pointer; }
-.restart:hover { background: var(--accent); color: #fff; }
+.restart { margin-left: 8px; padding: 2px 11px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: 11.5px; font-weight: 650; text-transform: none; letter-spacing: 0; cursor: pointer; animation: nudge 2.4s ease-in-out infinite; }
+.restart:hover { filter: brightness(1.1); }
+@keyframes nudge { 0%, 70%, 100% { box-shadow: 0 0 0 0 transparent; } 85% { box-shadow: 0 0 0 5px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .restart { animation: none; } }
 .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--green-dot); }
 .live.off i { background: var(--red); }
 .live.idle i { background: var(--amber-dot); }
@@ -811,9 +813,10 @@ a.file:hover, .sec h3 a:hover { color: var(--accent); background: var(--accent-s
 .rc-box .rc-acts { margin-top: 0; }
 .rc-acts a.rc-small { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
 .quest .rhist { font-size: 11px; color: var(--text-3); text-decoration: none; margin-right: 4px; white-space: nowrap; }
-.roverlay, .rstart { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 50; }
-.rstart { z-index: 55; }
-.roverlay.on, .rstart.on { display: flex; }
+.roverlay, .rstart, .rupdate { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 50; }
+.rstart, .rupdate { z-index: 55; }
+.roverlay.on, .rstart.on, .rupdate.on { display: flex; }
+.rsbox code { background: var(--bg); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
 .rmodal { margin: 28px auto; width: min(1180px, calc(100vw - 40px)); height: calc(100vh - 56px); background: var(--bg); border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.35); display: grid; grid-template-columns: 290px 1fr; grid-template-rows: auto 1fr auto; overflow: hidden; }
 .rmhead { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
 .rmhead b { font-size: 15px; }
@@ -1099,7 +1102,7 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
   <div class="topbar-inner">
     <svg class="logo" id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#1c1c1e"/></linearGradient><linearGradient id="lg-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2997ff"/><stop offset="1" stop-color="#0066d6"/></linearGradient><linearGradient id="lg-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb340"/><stop offset="1" stop-color="#f08c00"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg-tile)"/><rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/><rect x="20" y="17" width="6" height="26" rx="3" fill="#34c759"/><rect x="29" y="9" width="6" height="34" rx="3" fill="url(#lg-blue)"/><rect x="38" y="23" width="6" height="20" rx="3" fill="url(#lg-amber)"/><rect x="18" y="46" width="28" height="5" rx="1.5" fill="#f5f5f7"/><rect x="13" y="50.5" width="38" height="5" rx="1.5" fill="#fff"/></svg>
     <div class="brand">
-      <span class="eyebrow"><span>Podium</span><span class="live" id="live"><i></i><span>Live</span></span><button class="restart" id="restart" data-restart hidden title="The Podium's code changed after this server started, so its buttons can fail. Restart it to pick up the change; the run's state is on disk">Restart</button></span>
+      <span class="eyebrow"><span>Podium</span><span class="live" id="live"><i></i><span>Live</span></span><button class="restart" id="restart" data-restart hidden title="The Podium's code changed after this server started, so its buttons can fail. Restart it to pick up the change; the run's state is on disk">↻ Restart to update</button></span>
       <div class="title-row"><h1 id="epic-title">Loading…</h1><span class="ownwrap" id="runs"></span></div>
       <div class="people" id="people" hidden></div>
     </div>
@@ -1174,6 +1177,7 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
 <div class="toast" id="toast"></div>
 <div class="roverlay" id="report"></div>
 <div class="rstart" id="report-start"></div>
+<div class="rupdate" id="update-dialog"></div>
 
 <script>
 const DEFAULT_PHASES = [
@@ -1325,6 +1329,7 @@ function setInfo(i) {
   if ((first || meChanged) && S.raw) loadProject();
   if (peopleChanged || meChanged) { renderPeople(); if (S.project) renderCrew(); }
   if (S.project) renderFetch();
+  renderUpdate();
   if ((first || meChanged || orchChanged || runChanged) && S.project) render();
 }
 /* a poll keeps the server alive only while someone is at the tab: in view and touched in the last
@@ -1459,13 +1464,13 @@ async function poll() {
     S.online = false;
   }
   try { setInfo(await (await fetch("/info", { cache: "no-store" })).json()); } catch { /* offline */ }
-  $("restart").hidden = !(S.online && S.stale);
+  $("restart").hidden = !(S.online && updateReady());
   const readOnly = S.online && !!S.info && !orch(), idle = S.online && !readOnly && S.watching === false;
   $("live").classList.toggle("off", !S.online);
   $("live").classList.toggle("idle", idle || readOnly);
   $("live").title = readOnly ? "This run has no orchestrator: the Podium shows its state, and its plan and build buttons are hidden"
     : idle ? `No orchestrator is watching this Podium, so its buttons can't act. Run ${orchCmd()} in an agent chat.` : "";
-  $("live").lastElementChild.textContent = !S.online ? "Disconnected" : S.stale ? "Update ready" : readOnly ? "Read only" : idle ? "No orchestrator" : "Live";
+  $("live").lastElementChild.textContent = !S.online ? "Disconnected" : updateReady() ? "Update ready" : readOnly ? "Read only" : idle ? "No orchestrator" : "Live";
 }
 function parseJsonl(text) {
   return text.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -2877,6 +2882,44 @@ function renderCrew() {
   const shown = all.length > CREW_MAX ? all.slice(0, CREW_MAX - 1) : all, rest = all.slice(shown.length);
   el.innerHTML = shown.map(avatar).join("") + (rest.length ? `<span class="av more" title="${esc(rest.map((p) => p.name).join("\n"))}">+${rest.length}</span>` : "") + versionHints();
 }
+const UPDATE_LATER = "podium-update-later";
+const myPodium = () => S.info?.people?.[S.info.me]?.podium;
+const updateReady = () => !!S.stale || !!myPodium()?.restart;
+function updatePrompt() {
+  const v = myPodium(), kind = updateReady() ? "restart" : v?.behind > 0 ? "self-update" : null;
+  return kind && { kind, key: `${kind}:${v?.commit || "server"}:${v?.behind ?? 0}`, commit: v?.commit, behind: v?.behind };
+}
+const updateLater = () => { try { return localStorage.getItem(UPDATE_LATER); } catch { return null; } };
+function renderUpdate() {
+  const el = $("update-dialog"), pending = updatePrompt(), u = pending && pending.key !== S.updateLater && pending.key !== updateLater() ? pending : null;
+  if (!u === !S.update && u?.key === S.update?.key) return;
+  if (u && !S.update) S.updateFrom = document.activeElement;
+  S.update = u || null;
+  el.classList.toggle("on", !!u);
+  if (!u) return void (el.innerHTML = "");
+  const behind = u.commit && u.behind > 0 ? `Your Podium runs <code>${esc(u.commit)}</code>, ${plural(u.behind, "commit")} behind the latest. ` : "";
+  const restart = u.kind === "restart";
+  el.innerHTML = `<div class="rsbox" role="dialog" aria-modal="true" aria-labelledby="update-title"><h3 id="update-title">A new Podium version is ready</h3>`
+    + `<div class="rs-sub">${behind}${restart ? "The latest code is installed, but this server still runs the old one. Restart it to pick up the update; the run's state is on disk." : "Run <code>podium self-update</code> in a terminal, then press Restart here."}</div>`
+    + `<div class="rs-row"><button class="rbtn" data-update-later>Later</button>${restart ? `<button class="rbtn primary" data-update-restart>Restart now</button>` : `<button class="rbtn primary" data-update-copy>Copy command</button>`}</div></div>`;
+  el.querySelector("button.primary")?.focus();
+}
+function closeUpdate() {
+  const u = S.update;
+  if (!u) return;
+  S.updateLater = u.key;
+  try { localStorage.setItem(UPDATE_LATER, u.key); } catch { /* private mode */ }
+  renderUpdate();
+  S.updateFrom?.focus?.();
+}
+function restartFromUpdate() { closeUpdate(); return restartServer(); }
+function trapUpdateFocus(ev) {
+  const buttons = [...$("update-dialog").querySelectorAll("button")];
+  if (!buttons.length) return;
+  const at = buttons.indexOf(document.activeElement), next = buttons[(at + (ev.shiftKey ? -1 : 1) + buttons.length) % buttons.length];
+  ev.preventDefault();
+  next.focus();
+}
 function versionHints() {
   return Object.entries(S.info?.people || {}).filter(([, p]) => p?.podium?.behind > 0).sort(([a], [b]) => isMe(b) - isMe(a) || a.localeCompare(b)).map(([who, p]) => {
     const v = p.podium;
@@ -4166,12 +4209,15 @@ document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-report-comments]")) { reportPost("/report-comments", "Queued: the orchestrator reads the comments again"); return; }
   const ra = ev.target.closest("[data-report-answer]");
   if (ra) { markComment(ra.dataset.reportAnswer, "answer", !ra.classList.contains("on")); return; }
-  if (ev.target.closest("#report, #report-start, .rcomments")) return;
+  if (ev.target.closest("#report, #report-start, #update-dialog, .rcomments")) return;
   const th = ev.target.closest("[data-theme-set]");
   if (th) { setTheme(th.dataset.themeSet); return; }
   const rl = ev.target.closest("[data-release]");
   if (rl) { ev.stopPropagation(); release(rl.dataset.release); return; }
   if (ev.target.closest("[data-restart]")) { restartServer(); return; }
+  if (ev.target.closest("[data-update-restart]")) { restartFromUpdate(); return; }
+  if (ev.target.closest("[data-update-later]") || ev.target === $("update-dialog")) { closeUpdate(); return; }
+  if (ev.target.closest("[data-update-copy]")) { copyText("podium self-update", "Copied podium self-update"); return; }
   const hideBtn = ev.target.closest("[data-hide-finished]");
   if (hideBtn) {
     const inCard = hideBtn.closest(".mtree[data-ms]");
@@ -4269,10 +4315,12 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); setSearch(true); $("q").select(); }
   else if (ev.key === "Escape") onEscape();
+  else if (ev.key === "Tab" && S.update) trapUpdateFocus(ev);
   else if (ev.key === "Enter" && ev.target.matches(".node, .fchip, .fms, .otitle, .fepic, .quest, .fdec, .fclosed, .sheet .link-chip[data-decision]")) ev.target.click();
 });
 function onEscape() {
-  if (S.reportStart) { S.reportStart = null; renderReportStart(); }
+  if (S.update) closeUpdate();
+  else if (S.reportStart) { S.reportStart = null; renderReportStart(); }
   else if (S.report) closeReport();
   else if (S.runsMenu) { setRunsMenu(false); $("runs").querySelector("[data-runs-menu]")?.focus(); }
   else if (S.stateMenu) { setStateMenu(false); $("state-filter").querySelector("[data-state-menu]")?.focus(); }

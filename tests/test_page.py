@@ -2370,6 +2370,74 @@ class HostileRun(unittest.TestCase):
         self.assertIn("press Restart", hints[0][0])
         self.assertIn("/orchestrate-plan", hints[1][0])
 
+    def update_dialog(self, people, stale=False, stored=None, after="null"):
+        self.maps(info={"people": people, "stale": stale}, localStorage=stored or {},
+                  probe='(async () => { const calls = [], real = globalThis.fetch; globalThis.fetch = async (p, o) => (calls.push([p, o?.method]), { ok: true, json: async () => ({ stale: false }) });'
+                        f' const shown = node("update-dialog").innerHTML, on = node("update-dialog").classes.has("on"), seen = S.update?.key ?? null; {after};'
+                        ' globalThis.fetch = real; return { shown, on, seen, calls, later: S.updateLater, now: node("update-dialog").classes.has("on"), restart: $("restart").hidden }; })()')
+        return self.probe()
+
+    BEHIND = {"ann": {"podium": {"commit": "aaaaaaa", "behind": 3}}}
+    READY = {"ann": {"podium": {"commit": "aaaaaaa", "behind": 3, "restart": True}}}
+
+    def test_a_stale_server_pops_up_a_dialog_with_restart_now_focused_first(self):
+        got = self.update_dialog({}, stale=True)
+        self.assertTrue(got["on"])
+        self.assertRegex(got["shown"], r'role="dialog" aria-modal="true" aria-labelledby="update-title"')
+        self.assertIn("A new Podium version is ready", got["shown"])
+        self.assertEqual(re.findall(r"<button class=\"rbtn( primary)?\" data-update-(\w+)>([^<]*)", got["shown"]),
+                         [("", "later", "Later"), (" primary", "restart", "Restart now")])
+        self.assertRegex(open(PAGE).read(), r'el\.querySelector\("button\.primary"\)\?\.focus\(\)')
+
+    def test_the_dialog_names_the_commit_the_viewer_runs_and_how_far_behind(self):
+        got = self.update_dialog(self.READY)
+        self.assertIn("<code>aaaaaaa</code>, 3 commits behind", got["shown"])
+
+    def test_later_hides_the_dialog_for_that_version_but_a_newer_one_pops_up_again(self):
+        got = self.update_dialog(self.READY, after="closeUpdate()")
+        self.assertEqual((got["on"], got["now"], got["later"]), (True, False, "restart:aaaaaaa:3"))
+        same = self.update_dialog(self.READY, stored={"podium-update-later": "restart:aaaaaaa:3"})
+        self.assertEqual((same["on"], same["seen"]), (False, None))
+        newer = {"ann": {"podium": {"commit": "aaaaaaa", "behind": 5, "restart": True}}}
+        self.assertTrue(self.update_dialog(newer, stored={"podium-update-later": "restart:aaaaaaa:3"})["on"])
+
+    def test_restart_now_posts_to_restart_and_closes_the_dialog(self):
+        got = self.update_dialog({}, stale=True, after="restartFromUpdate()")
+        self.assertEqual((got["calls"], got["now"]), ([["/restart", "POST"]], False))
+
+    def test_esc_closes_the_dialog_before_anything_else(self):
+        self.assertRegex(open(PAGE).read(), r"function onEscape\(\) \{\n  if \(S\.update\) closeUpdate\(\);")
+        self.assertEqual(self.update_dialog({}, stale=True, after="onEscape()")["now"], False)
+
+    def test_tab_stays_inside_the_dialog(self):
+        self.assertRegex(open(PAGE).read(), r'ev\.key === "Tab" && S\.update\) trapUpdateFocus\(ev\)')
+
+    def test_behind_but_not_installed_says_to_run_self_update_with_a_copy_button(self):
+        got = self.update_dialog(self.BEHIND)
+        self.assertTrue(got["on"])
+        self.assertIn("<code>podium self-update</code>", got["shown"])
+        self.assertIn("then press Restart", got["shown"])
+        self.assertIn("data-update-copy>Copy command", got["shown"])
+        self.assertNotIn("data-update-restart", got["shown"])
+        self.assertTrue(got["restart"])
+
+    def test_the_self_update_dialog_follows_the_same_later_rule(self):
+        self.assertFalse(self.update_dialog(self.BEHIND, stored={"podium-update-later": "self-update:aaaaaaa:3"})["on"])
+        self.assertTrue(self.update_dialog(self.BEHIND, stored={"podium-update-later": "self-update:aaaaaaa:2"})["on"])
+
+    def test_no_dialog_when_up_to_date(self):
+        for people in ({}, {"ann": {"podium": {"commit": "aaaaaaa", "behind": 0}}}):
+            got = self.update_dialog(people)
+            self.assertEqual((got["on"], got["shown"], got["restart"]), (False, "", True))
+
+    def test_the_restart_button_shows_for_a_stale_server_or_the_installed_latest_and_is_filled(self):
+        self.assertFalse(self.update_dialog({}, stale=True)["restart"])
+        self.assertFalse(self.update_dialog(self.READY)["restart"])
+        page = open(PAGE).read()
+        self.assertRegex(page, r'<button class="restart" id="restart" data-restart hidden title="[^"]+">↻ Restart to update</button>')
+        self.assertRegex(page, r"\.restart \{[^}]*background: var\(--accent\); color: #fff;[^}]*animation: nudge")
+        self.assertIn("@media (prefers-reduced-motion: reduce) { .restart { animation: none; } }", page)
+
     def test_every_tile_on_the_map_sits_white_on_a_deeper_shadow_landed_ones_too(self):
         css = open(PAGE).read()
         self.assertIn("--shadow-tile: 0 1px 3px rgba(0,0,0,.12), 0 8px 22px rgba(0,0,0,.18);", css)
