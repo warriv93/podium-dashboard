@@ -446,6 +446,11 @@ a.wchip { color: inherit; text-decoration: none; }
 .fdec .dtype { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--gray-soft); color: var(--text-2); }
 .fdec .dmeta { font-size: 11px; color: var(--text-3); }
 .fdec .dmeta a[data-reveal] { color: var(--accent); cursor: pointer; }
+.fdec[data-decision], .fclosed { cursor: pointer; }
+.fdecs .dclosed { font: inherit; letter-spacing: inherit; text-transform: inherit; background: none; border: 0; padding: 0; color: var(--text-3); cursor: pointer; text-decoration: underline dotted; }
+.fclosed { display: flex; align-items: baseline; gap: 8px; padding: 2px 10px; font-size: 11.5px; color: var(--text-3); }
+.fclosed .title { font-size: 11.5px; font-weight: 400; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fclosed:hover .title { color: var(--text-2); }
 .fnext { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin: 6px 0 2px; position: relative; z-index: 1; }
 .fnext::after { content: ""; flex: 1; border-top: 1.5px dashed var(--accent); opacity: .5; }
 .fdots { display: flex; gap: 3px; align-self: flex-end; }
@@ -1220,6 +1225,18 @@ function setCollapsed(on) {
   S.collapsed = on;
   writeRun("podium-collapsed", on ? "1" : "0");
 }
+function readDecisionsClosed() {
+  try {
+    const stored = JSON.parse(readRun("podium-decisions-closed"));
+    return new Set(Array.isArray(stored) ? stored.filter((x) => typeof x === "string") : []);
+  } catch { return new Set(); }
+}
+function toggleDecisionsClosed(epic) {
+  S.decisionsClosed ||= new Set();
+  if (!S.decisionsClosed.delete(epic)) S.decisionsClosed.add(epic);
+  writeRun("podium-decisions-closed", JSON.stringify([...S.decisionsClosed]));
+  renderFull();
+}
 const ME = "@me";
 function readPeople() {
   try {
@@ -1273,6 +1290,7 @@ function loadRunChoices() {
   S.wrapLanded = readRun("podium-wrap-landed") === "1";
   S.showClosed = readRun("podium-show-closed") === "1";
   S.collapsed = readRun("podium-collapsed") === "1";
+  S.decisionsClosed = readDecisionsClosed();
   S.panelOpen = dict(Object.entries(PANEL_KEYS).map(([p, k]) => [p, readRun(k) === "1"]));
   S.people = readPeople();
   S.prioShown = readPrioShown();
@@ -1828,16 +1846,19 @@ const fullStatus = (x, map) => (x.status !== "todo" ? x.status : !depsLeft(x, ma
 const movedPill = (m, all) => (m.movedTo == null ? "" : ((to) => `<span class="badge moved"${all[to] ? ` data-reveal="${esc(to)}"` : ""}>Moved to ${esc(to)}</span>`)(String(m.movedTo)));
 const includesLine = (m) => (Array.isArray(m.includes) && m.includes.length ? `<div class="fincl">includes ${esc(m.includes.join(", "))}</div>` : "");
 const infraTag = (m) => (m.cut?.valuable === false && m.cut.kept ? `<span class="infra" title="${esc(m.cut.kept)}">infra</span>` : "");
+const decisionMap = () => dict((Array.isArray(S.project?.decisions) ? S.project.decisions : []).filter((d) => d && typeof d === "object" && typeof d.id === "string").map((d) => [d.id, d]));
 const decisionOwner = (d) => (d.owner ? ownerDot(d.owner, isMe(d.owner) ? `Yours (${d.owner}): you are settling it` : `${d.owner} is settling it`) : "");
 const affectsLine = (d, all) => (Array.isArray(d.affects) && d.affects.length ? `<span class="dmeta">affects ${d.affects.map((a) => (typeof a === "string" && all[a] ? `<a data-reveal="${esc(a)}">${esc(a)}</a>` : esc(a))).join(", ")}</span>` : "");
+const closedDecisionRow = (d) => `<div class="fclosed" data-decision="${esc(d.id)}" tabindex="0"><span class="sid">${esc(d.id)}</span><span class="title">${esc(d.question)}</span><span class="dtype">${esc(d.status)}</span>${d.outcome ? `<span class="dmeta">${esc(d.outcome)}</span>` : ""}</div>`;
 function decisionStrip(E, decs, all) {
   const mine = Object.values(decs).filter((d) => d.epic === E.id);
   if (!mine.length) return "";
   const blockers = (d) => (Array.isArray(d.blockedBy) ? d.blockedBy : []).filter((b) => typeof b === "string" && decs[b]?.status === "open");
   const front = (d) => !d.owner && !blockers(d).length;
-  const open = mine.filter((d) => d.status === "open"), closed = mine.length - open.length;
-  const cards = [...open.filter(front), ...open.filter((d) => !front(d))].map((d) => `<div class="fdec${front(d) ? " frontier" : ""}" data-decision="${esc(d.id)}"><div class="ftop"><span class="sid">${esc(d.id)}</span><span class="dtype">${esc(d.type)}</span>${decisionOwner(d)}</div><span class="title">${esc(d.question)}</span>${blockers(d).length ? `<span class="dmeta">blocked by ${esc(blockers(d).join(", "))}</span>` : ""}${d.missing ? `<span class="dmeta">missing: ${esc(d.missing)}</span>` : ""}${affectsLine(d, all)}</div>`).join("");
-  return `<div class="fdecs"><span class="dhead">Decisions · ${open.length} open${closed ? ` · ${closed} closed` : ""}</span>${cards}</div>`;
+  const open = mine.filter((d) => d.status === "open"), shut = mine.filter((d) => d.status !== "open"), showShut = S.decisionsClosed?.has(E.id);
+  const cards = [...open.filter(front), ...open.filter((d) => !front(d))].map((d) => `<div class="fdec${front(d) ? " frontier" : ""}" data-decision="${esc(d.id)}" tabindex="0"><div class="ftop"><span class="sid">${esc(d.id)}</span><span class="dtype">${esc(d.type)}</span>${decisionOwner(d)}</div><span class="title">${esc(d.question)}</span>${blockers(d).length ? `<span class="dmeta">blocked by ${esc(blockers(d).join(", "))}</span>` : ""}${d.missing ? `<span class="dmeta">missing: ${esc(d.missing)}</span>` : ""}${affectsLine(d, all)}</div>`).join("");
+  const toggle = shut.length ? ` · <button class="dclosed" data-decisions-closed="${esc(E.id)}" aria-expanded="${!!showShut}">${shut.length} closed</button>` : "";
+  return `<div class="fdecs"><span class="dhead">Decisions · ${open.length} open${toggle}</span>${cards}${showShut ? shut.map(closedDecisionRow).join("") : ""}</div>`;
 }
 const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(m.id)}">Plan</button>${copyBtn("plan", m.id)}</span>` : "");
 function fullMs(m, all) {
@@ -2067,7 +2088,7 @@ function renderFull() {
   const unstarted = (x) => !["done", "working", "moved", "dropped"].includes(x.status);
   const awaited = order.findIndex((x) => unstarted(x) && waitersOf(x.id).length);
   const next = awaited >= 0 ? awaited : order.findIndex(unstarted);
-  const decs = dict((Array.isArray(P.decisions) ? P.decisions : []).filter((d) => d && typeof d === "object" && typeof d.id === "string").map((d) => [d.id, d]));
+  const decs = decisionMap();
   const strips = P.epics.map((E) => decisionStrip(E, decs, all));
   const drow = strips.some(Boolean) ? strips.map((x) => `<div class="fdrow">${x}</div>`).join("") : "";
   const rrow = research.length ? `${P.epics.map((E, c) => `<div class="fres">${research.filter((x) => lane[x.id] === c && !hidesMs(x)).map((x) => fullMs(x, all)).join("")}</div>`).join("")}` : "";
@@ -2988,6 +3009,10 @@ function resolveSel(sel) {
   if (!sel || !S.project) return null;
   if (sel.gates) return S.gates?.length ? { kind: "gates" } : null;
   if (sel.quest) return questOf() ? { kind: "quest" } : null;
+  if (sel.decision !== undefined) {
+    const d = decisionMap()[sel.decision], dctx = d && epicCtx(d.epic);
+    return dctx ? { kind: "decision", E: dctx.epic, ctx: dctx, d } : null;
+  }
   const ctx = epicCtx(sel.epic !== undefined ? sel.epic : epicOfMs(sel.ms));
   if (!ctx) return null;
   if (sel.epic !== undefined) return { kind: "epic", E: ctx.epic, ctx };
@@ -3001,7 +3026,7 @@ function resolveSel(sel) {
   return art ? { kind: "art", E: ctx.epic, ctx, m, art } : null;
 }
 const isSel = (ms, story) => !!S.sel && S.sel.ms === ms && S.sel.story === story;
-const selName = (sel) => (sel.gates ? "flaky gates" : sel.quest ? "quest" : sel.epic !== undefined ? `epic ${sel.epic}` : sel.story === undefined ? `milestone ${sel.ms}` : `story ${sel.ms}/${sel.story}`);
+const selName = (sel) => (sel.gates ? "flaky gates" : sel.quest ? "quest" : sel.decision !== undefined ? `decision ${sel.decision}` : sel.epic !== undefined ? `epic ${sel.epic}` : sel.story === undefined ? `milestone ${sel.ms}` : `story ${sel.ms}/${sel.story}`);
 async function openSheet(sel) {
   const r = resolveSel(sel);
   if (!r) return toast(`This run has no ${selName(sel)}`);
@@ -3010,7 +3035,7 @@ async function openSheet(sel) {
   $("sheet").classList.add("on"); $("scrim").classList.add("on");
   $("sheet").setAttribute("aria-hidden", "false");
   render();
-  const path = r.kind === "gates" ? null : r.kind === "quest" ? questOf().doc : r.kind === "epic" ? r.E.spec || (r.E.quest && questOf()?.doc) : r.kind === "art" ? r.art.path : (r.s || r.m).brief;
+  const path = r.kind === "gates" || r.kind === "decision" ? null : r.kind === "quest" ? questOf().doc : r.kind === "epic" ? r.E.spec || (r.E.quest && questOf()?.doc) : r.kind === "art" ? r.art.path : (r.s || r.m).brief;
   if (path && S.briefs[path] === undefined) {
     S.docUrl ||= dict();
     for (const at of r.kind === "quest" ? [path] : [path, `podium/${path}`]) {
@@ -3104,6 +3129,7 @@ function renderSheet() {
   if (r.kind === "gates") return gatesSheet();
   if (r.kind === "quest") return questSheet();
   if (r.kind === "epic") return epicSheet();
+  if (r.kind === "decision") return decisionSheet(r.d, r.E);
   if (r.kind === "ms") return milestoneSheet(r.m);
   if (r.kind === "art") {
     const path = r.art.path;
@@ -3241,6 +3267,42 @@ function milestoneSheet(m) {
     ${briefSec(m.brief, isResearch(m) ? "Findings" : "Brief")}`;
 }
 
+const DECISION_BADGE = { __proto__: null, open: "working", resolved: "done" };
+const decisionTexts = [["context", "Context"], ["why", "Why"], ["notes", "Notes"]];
+function decisionExtras(d) {
+  const text = (v) => (typeof v === "string" && v.trim() ? v : null);
+  const optionText = (o) => text(o) || (o && typeof o === "object" ? text(o.label) || text(o.name) || text(o.title) : null);
+  const options = (Array.isArray(d.options) ? d.options : []).map(optionText).filter(Boolean);
+  const links = (Array.isArray(d.links) ? d.links : []).filter((l) => l && typeof l === "object" && text(l.url)).map((l) => appLink({ label: text(l.label) || l.url, url: l.url }));
+  const files = [["brief", "Brief"], ["doc", "Document"]].filter(([k]) => text(d[k]));
+  return [
+    ...decisionTexts.filter(([k]) => text(d[k])).map(([k, label]) => `<div class="sec"><h3>${label}</h3><div class="md">${md(d[k])}</div></div>`),
+    options.length ? `<div class="sec"><h3>Options</h3><ul class="md">${options.map((o) => `<li>${esc(o)}</li>`).join("")}</ul></div>` : "",
+    links.length ? `<div class="sec"><h3>Links</h3><div class="links">${links.join("")}</div></div>` : "",
+    ...files.map(([k, label]) => `<div class="sec"><h3>${label}</h3>${fileLink(d[k])}</div>`),
+  ].join("");
+}
+function decisionEvents(d) {
+  const rows = (S.events || []).filter((e) => e.decision === d.id);
+  const detail = (e) => e.outcome || e.missing || (e.type === "decision-claimed" ? e.owner : "") || e.question || e.status || "";
+  return rows.length ? `<div class="sec"><h3>Timeline</h3>${rows.map((e) => `<div class="commit"><span class="sid">${esc(e.type)}</span><span>${esc(detail(e))}</span><span class="muted">${Number.isNaN(Date.parse(e.at)) ? "—" : ago(Date.parse(e.at))}</span></div>`).join("")}</div>` : "";
+}
+function decisionSheet(d, E) {
+  const decs = decisionMap(), all = dict(S.project.epics.flatMap((x) => x.milestones || []).map((x) => [x.id, x]));
+  const epics = dict(S.project.epics.map((x) => [x.id, x]));
+  const blockers = (Array.isArray(d.blockedBy) ? d.blockedBy : []).filter((b) => typeof b === "string");
+  const blocker = (b) => (decs[b] ? `<span class="link-chip ${decs[b].status === "open" ? "" : "landed"}" data-decision="${esc(b)}" tabindex="0"><b>${esc(b)}</b> ${esc(decs[b].question)}</span>` : `<span class="link-chip"><b>${esc(b)}</b></span>`);
+  const affect = (a) => (typeof a !== "string" ? esc(a) : all[a] ? chip(a, all) : epics[a] ? `<span class="link-chip" data-epic-sheet="${esc(a)}"><b>${esc(a)}</b> ${esc(epics[a].title || "")}</span>` : `<span class="link-chip">${esc(a)}</span>`);
+  const affects = Array.isArray(d.affects) ? d.affects : [];
+  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(d.id)}</span><span class="dtype">${esc(d.type)}</span><span class="badge ${DECISION_BADGE[d.status] || "dropped"}">${esc(d.status)}</span>${decisionOwner(d)}</div><h2>${esc(d.question)}</h2><div class="muted">${esc(E.title || E.id)}</div>`;
+  $("sheet-body").innerHTML = `
+    ${d.missing ? `<div class="sec"><h3>Missing</h3><div>${esc(d.missing)}</div></div>` : ""}
+    ${blockers.length ? `<div class="sec"><h3>Blocked by</h3><div class="links">${blockers.map(blocker).join("")}</div></div>` : ""}
+    ${affects.length ? `<div class="sec"><h3>Affects</h3><div class="links">${affects.map(affect).join("")}</div></div>` : ""}
+    ${d.outcome ? `<div class="sec"><h3>Outcome</h3><div>${esc(d.outcome)}</div></div>` : ""}
+    ${decisionExtras(d)}
+    ${decisionEvents(d)}`;
+}
 function epicSheet() {
   const e = S.epic, map = msById();
   $("sheet-head").innerHTML = `<span class="sid">Epic</span>${prioPick(`epic/${e.epic.id}`, e.epic)}<h2>${esc(e.epic.title)}</h2><div class="muted">${esc(e.epic.summary || "")}</div>`;
@@ -3996,7 +4058,7 @@ const LINK_PORT = 8765;
 function sheetRoute() {
   const sel = S.doc ? S.back[0]?.sel : S.sel, r = resolveSel(sel), doc = S.doc, enc = encodeURIComponent;
   const [head, label] = !r ? ["", ""] : r.kind === "gates" ? ["/gates", "the flaky gates"] : r.kind === "quest" ? ["/quest", "the quest"] : r.kind === "epic" ? [`/epic/${enc(r.E.id)}`, `epic ${r.E.id}`]
-    : r.kind === "ms" ? [`/${enc(r.m.id)}`, r.m.id] : [`/${enc(r.m.id)}/${enc(sel.story)}`, `${r.m.id}/${sel.story}`];
+    : r.kind === "decision" ? [`/decision/${enc(r.d.id)}`, `decision ${r.d.id}`] : r.kind === "ms" ? [`/${enc(r.m.id)}`, r.m.id] : [`/${enc(r.m.id)}/${enc(sel.story)}`, `${r.m.id}/${sel.story}`];
   if (!head && !doc) return null;
   const tail = doc ? `/${doc.base === "repoDir" ? "repo" : "doc"}/${doc.path.split("/").map(enc).join("/")}` : "";
   return { hash: `#${head}${tail}`, label: doc ? `${head ? `${label}'s document` : "document"} ${doc.path}` : label };
@@ -4031,7 +4093,7 @@ async function goTo(r) {
   const [a, b] = r.head || [];
   const badPath = r.doc && (!r.doc.path || r.doc.path.includes("\\") || r.doc.path.split("/").some((x) => !x || x === "." || x === ".."));
   if (r.bad || r.head.length > 2 || badPath || (!a && !r.doc)) return toast("That link isn't one this Podium understands");
-  const sel = a === "gates" && !b ? { gates: true } : a === "quest" && !b ? { quest: true } : a === "epic" && b ? { epic: b } : a ? (b ? { ms: a, story: b } : { ms: a })
+  const sel = a === "gates" && !b ? { gates: true } : a === "quest" && !b ? { quest: true } : a === "epic" && b ? { epic: b } : a === "decision" && b ? { decision: b } : a ? (b ? { ms: a, story: b } : { ms: a })
     : S.open ? { ms: S.open } : null;
   if (!sel) return none("milestone to show it in");
   if (!resolveSel(sel)) return none(selName(sel));
@@ -4184,6 +4246,10 @@ document.addEventListener("click", (ev) => {
   if (es) { openSheet({ epic: es.dataset.epicSheet }); return; }
   const rv = ev.target.closest("[data-reveal]");
   if (rv) { reveal(rv.dataset.reveal); return; }
+  const dcl = ev.target.closest("[data-decisions-closed]");
+  if (dcl) { toggleDecisionsClosed(dcl.dataset.decisionsClosed); return; }
+  const dd = ev.target.closest("[data-decision]");
+  if (dd) { openSheet({ decision: dd.dataset.decision }); return; }
   if (ev.target.closest("[data-collapse]")) { collapse(); return; }
   const uf = ev.target.closest("[data-unfold]");
   if (uf) { toggleFold(uf.dataset.unfold); return; }
@@ -4203,7 +4269,7 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); setSearch(true); $("q").select(); }
   else if (ev.key === "Escape") onEscape();
-  else if (ev.key === "Enter" && ev.target.matches(".node, .fchip, .fms, .otitle, .fepic, .quest")) ev.target.click();
+  else if (ev.key === "Enter" && ev.target.matches(".node, .fchip, .fms, .otitle, .fepic, .quest, .fdec, .fclosed, .sheet .link-chip[data-decision]")) ev.target.click();
 });
 function onEscape() {
   if (S.reportStart) { S.reportStart = null; renderReportStart(); }

@@ -2958,7 +2958,7 @@ class HostileRun(unittest.TestCase):
             {"id": "D4", "epic": "e1", "question": "Old", "type": "prototype", "status": "resolved", "outcome": "x"},
             {"id": "D5", "epic": "e1", "question": "Gone", "type": "discussion", "status": "invalidated"},
             {"id": "D6", "epic": "e2", "question": "Elsewhere", "type": "discussion", "status": "open"}])
-        self.assertIn('<span class="dhead">Decisions · 3 open · 2 closed</span>', strip)
+        self.assertIn('<span class="dhead">Decisions · 3 open · <button class="dclosed" data-decisions-closed="e1" aria-expanded="false">2 closed</button></span>', strip)
         self.assertEqual(re.findall(r'data-decision="([^"]*)"', strip), ["D3", "D1", "D2"])
         self.assertEqual(re.findall(r'<div class="fdec( frontier)?" data-decision', strip), [" frontier", "", ""])
         self.assertIn('<span class="sid">D3</span><span class="dtype">unblock</span></div><span class="title">Get keys</span>', strip)
@@ -2975,8 +2975,9 @@ class HostileRun(unittest.TestCase):
 
     def test_a_strip_of_closed_decisions_only_shows_the_count(self):
         [strip, _] = self.strips([{"id": "D1", "epic": "e1", "question": "Q", "type": "discussion", "status": "resolved"}])
-        self.assertIn('<span class="dhead">Decisions · 0 open · 1 closed</span>', strip)
+        self.assertIn('<span class="dhead">Decisions · 0 open · <button class="dclosed" data-decisions-closed="e1" aria-expanded="false">1 closed</button></span>', strip)
         self.assertNotIn('class="fdec', strip.replace('class="fdecs"', ""))
+        self.assertNotIn("fclosed", strip)
 
     def test_hostile_decision_fields_are_text(self):
         [strip, _] = self.strips([{"id": X, "epic": "e1", "question": X, "type": X, "status": "open", "owner": X, "missing": X,
@@ -2990,6 +2991,118 @@ class HostileRun(unittest.TestCase):
         self.assertIn(X, "".join(scan.text))
         self.assertNotIn("no id", strip)
         self.assertIn('data-decision="__proto__"', strip)
+
+    PANEL_DECISIONS = [
+        {"id": "D1", "epic": "e1", "question": "Which auth?", "type": "discussion", "status": "open", "owner": "bo",
+         "missing": "a price list", "blockedBy": ["D2", "D9"], "affects": ["M11", "e2", "billing"], "outcome": "later",
+         "context": "Two vendors **fit**", "options": ["Own login", {"label": "Vendor"}, 7], "why": "Cheaper", "notes": "Ask legal",
+         "links": [{"label": "Figma: flow", "url": "https://figma.com/file/x"}, {"label": "bad", "url": "javascript:alert(1)"}],
+         "brief": "podium/briefs/D1.md", "doc": "podium/docs/auth.html"},
+        {"id": "D2", "epic": "e1", "question": "Old question", "type": "research", "status": "resolved", "outcome": "Use SSO"},
+        {"id": "D3", "epic": "e1", "question": "Dropped one", "type": "unblock", "status": "out-of-scope", "outcome": "not now"},
+        {"id": "D4", "epic": "e1", "question": "Plain", "type": "prototype", "status": "open"}]
+    PANEL_EVENTS = [{"type": "decision", "decision": "D1", "question": "Which auth?", "at": ago(hours=3)},
+                    {"type": "decision-claimed", "decision": "D1", "owner": "bo", "at": ago(hours=2)},
+                    {"type": "decision-unresolved", "decision": "D1", "missing": "a price list", "at": ago(hours=1)},
+                    {"type": "decision-closed", "decision": "D2", "status": "resolved", "outcome": "Use SSO", "at": ago(hours=1)}]
+    PANEL_CLICK_JS = ('const click = (sel, data) => { const target = { dataset: data, closest: (s) => (s === sel ? target : null) };'
+                      ' LISTENERS.click.forEach((f) => f({ target, stopPropagation() {} })); };'
+                      ' const sheet = () => [S.sel, document.getElementById("sheet-head").innerHTML, document.getElementById("sheet-body").innerHTML];')
+
+    def decision_panel(self, steps, decisions=None, **kw):
+        epics = [{"id": "e1", "title": "Auth epic", "milestones": [{"id": "M10", "title": "Login", "status": "todo"},
+                                                                   {"id": "M11", "title": "Auth", "status": "todo"}]},
+                 {"id": "e2", "title": "Upload epic", "milestones": [{"id": "M20", "title": "Upload", "status": "todo"}]}]
+        run = {**CYCLIC_RUN, "epics": epics, "decisions": self.PANEL_DECISIONS if decisions is None else decisions}
+        self.rendered(run, self.PANEL_EVENTS, PROGRESS, (), info={"me": "ann"}, probe=f"(async () => {{ {self.PANEL_CLICK_JS} {steps} }})()", **kw)
+        return self.probe()
+
+    def test_an_open_decision_card_opens_the_panel_with_its_fields(self):
+        sel, head, body = self.decision_panel('click("[data-decision]", { decision: "D1" }); return sheet();')
+        self.assertEqual(sel, {"decision": "D1"})
+        self.assertIn('<span class="sid">D1</span><span class="dtype">discussion</span><span class="badge working">open</span>', head)
+        self.assertIn('title="bo is settling it">BO</span>', head)
+        self.assertIn("<h2>Which auth?</h2>", head)
+        self.assertIn("<h3>Missing</h3><div>a price list</div>", body)
+        self.assertIn("<h3>Outcome</h3><div>later</div>", body)
+        self.assertIn('<span class="link-chip landed" data-decision="D2" tabindex="0"><b>D2</b> Old question</span>', body)
+        self.assertIn('<span class="link-chip"><b>D9</b></span>', body)
+        self.assertIn('data-open="M11"', body)
+        self.assertIn('<span class="link-chip" data-epic-sheet="e2"><b>e2</b> Upload epic</span>', body)
+        self.assertIn('<span class="link-chip">billing</span>', body)
+        self.assertIn('<h3>Context</h3><div class="md"><p>Two vendors <b>fit</b></p></div>', body)
+        self.assertIn("<h3>Options</h3><ul class=\"md\"><li>Own login</li><li>Vendor</li></ul>", body)
+        self.assertIn("<h3>Why</h3>", body)
+        self.assertIn("<h3>Notes</h3>", body)
+        self.assertIn('href="https://figma.com/file/x"', body)
+        self.assertNotIn("javascript:", body)
+        self.assertIn("podium/briefs/D1.md", body)
+        self.assertIn("podium/docs/auth.html", body)
+        timeline = body[body.index("<h3>Timeline</h3>"):]
+        self.assertEqual(re.findall(r'<span class="sid">([^<]*)</span>', timeline), ["decision", "decision-claimed", "decision-unresolved"])
+        self.assertIn("<span>bo</span>", timeline)
+
+    def test_a_decision_sheet_has_a_link_and_a_link_opens_it(self):
+        route, hash_, titles = self.decision_panel('openSheet({ decision: "D1" }); const hash = sheetRoute().hash;'
+                                          ' location.hash = "#/decision/D4"; await goTo(parseRoute());'
+                                          ' return [S.sel, hash, document.getElementById("sheet-head").innerHTML];')
+        self.assertEqual((route, hash_), ({"decision": "D4"}, "#/decision/D1"))
+        self.assertIn("<h2>Plain</h2>", titles)
+
+    def test_a_decision_the_run_does_not_have_opens_nothing(self):
+        sel, toast = self.decision_panel('S.sel = null; await goTo({ head: ["decision", "D77"], doc: null }); return [S.sel, document.getElementById("toast").textContent];')
+        self.assertIsNone(sel)
+        self.assertEqual(toast, "This run has no decision D77")
+
+    def test_a_blocker_link_switches_the_panel(self):
+        sel, head, body = self.decision_panel('click("[data-decision]", { decision: "D1" }); click("[data-decision]", { decision: "D2" }); return sheet();')
+        self.assertEqual(sel, {"decision": "D2"})
+        self.assertIn('<span class="badge done">resolved</span>', head)
+        self.assertIn("<h2>Old question</h2>", head)
+        self.assertIn("<h3>Outcome</h3><div>Use SSO</div>", body)
+        self.assertIn("decision-closed", body)
+
+    def test_the_closed_list_toggles_and_its_state_is_kept_per_epic(self):
+        self.rendered({**CYCLIC_RUN, "epics": [{"id": "e1", "title": "E", "milestones": [{"id": "M10", "title": "L", "status": "todo"}]},
+                                                {"id": "e2", "title": "F", "milestones": [{"id": "M20", "title": "U", "status": "todo"}]}],
+                       "decisions": self.PANEL_DECISIONS + [{"id": "D5", "epic": "e2", "question": "Else", "type": "research", "status": "invalidated"}]},
+                      [], PROGRESS, (), probe=f'(async () => {{ {self.PANEL_CLICK_JS} const put = {{}}; localStorage.setItem = (k, v) => {{ put[k] = v; }};'
+                      ' const rows = () => (document.getElementById("map").innerHTML.match(/class="fclosed" data-decision="([^"]*)"/g) || []).length;'
+                      ' const before = rows(); click("[data-decisions-closed]", { decisionsClosed: "e1" }); const after = rows();'
+                      ' const stored = put["podium-decisions-closed:api"]; click("[data-decisions-closed]", { decisionsClosed: "e1" });'
+                      ' return [before, after, stored, rows()]; })()', localStorage={"podium-decisions-closed:api": '["e2"]'})
+        self.assertEqual(self.probe(), [1, 3, '["e2","e1"]', 1])
+        html = "".join(h for h in self.html if "fclosed" in h)
+        self.assertIn('<span class="sid">D2</span><span class="title">Old question</span><span class="dtype">resolved</span><span class="dmeta">Use SSO</span>', html)
+        self.assertIn('<span class="sid">D3</span><span class="title">Dropped one</span><span class="dtype">out-of-scope</span><span class="dmeta">not now</span>', html)
+        self.assertIn('aria-expanded="true">2 closed</button>', html)
+
+    def test_a_closed_decision_opens_its_panel(self):
+        sel, head, body = self.decision_panel('click("[data-decision]", { decision: "D3" }); return sheet();')
+        self.assertEqual(sel, {"decision": "D3"})
+        self.assertIn('<span class="badge dropped">out-of-scope</span>', head)
+        self.assertIn("<h3>Outcome</h3><div>not now</div>", body)
+
+    def test_a_decision_with_only_the_required_fields_has_no_empty_sections(self):
+        _, head, body = self.decision_panel('click("[data-decision]", { decision: "D4" }); return sheet();')
+        self.assertIn("<h2>Plain</h2>", head)
+        self.assertNotIn("owner", head)
+        self.assertEqual(re.findall(r"<h3>", body), [])
+
+    def test_decision_cards_and_closed_rows_are_keyboard_reachable(self):
+        [strip, _] = self.strips(self.PANEL_DECISIONS)
+        self.assertEqual(strip.count('tabindex="0"'), 2)
+        self.assertIn('.quest, .fdec, .fclosed, .sheet .link-chip[data-decision]")) ev.target.click()', open(PAGE).read())
+
+    def test_hostile_decision_fields_are_text_in_the_panel(self):
+        _, head, body = self.decision_panel('click("[data-decision]", { decision: "x" }); return sheet();',
+                                   [{"id": "x", "epic": "e1", "question": X, "type": X, "status": X, "owner": X, "missing": X, "outcome": X,
+                                     "blockedBy": [X, {}], "affects": [X, 1, {}], "context": X, "options": [X], "why": X, "notes": X,
+                                     "links": [X, {"url": X}], "brief": X, "doc": X}])
+        scan = Scan()
+        scan.feed(head + body)
+        self.assertNotIn(("i", "id", "pwn"), scan.attrs)
+        self.assertEqual([a for a in scan.attrs if a[1].startswith("on")], [])
 
     def test_an_id_with_dot_segments_never_reaches_another_endpoint(self):
         expr = ("(async () => { const sent = []; const real = fetch;"
