@@ -2310,6 +2310,58 @@ class HostileRun(unittest.TestCase):
         self.assertIn("data-handed-done", shown)
         self.assertEqual((keys, after), (["handed:M3"], ""))
 
+    SHARED_NEEDS = ('const run = (people, extra = {}) => { const st = (id, status) => ({ id, title: id, status }), asm = (ms) => ({ question: `q${ms}`, short: `s${ms}`, choice: "c", why: "w", status: "open", milestone: ms });'
+                    ' const d = { project: { title: "T" }, ...extra, epics: [{ id: "e1", title: "E", milestones: ['
+                    '{ id: "M1", title: "a", status: "working", owner: "ann", waitsFor: [{ milestone: "M3" }], stories: [st("A1", "approval"), st("A2", "failed")] },'
+                    ' { id: "M2", title: "b", status: "working", owner: "bo.berg", waitsFor: [{ milestone: "M3" }], stories: [st("B1", "approval"), st("B2", "failed")] },'
+                    ' { id: "M3", title: "c", status: "working", waitsFor: [{ milestone: "M1" }], stories: [st("C1", "approval"), st("C2", "failed")] }] }],'
+                    ' people: people ? { ann: { assumptions: [asm("M1"), asm("M3"), asm(undefined)] }, "bo.berg": { assumptions: [asm("M2")] } } : undefined };'
+                    ' S.raw = JSON.stringify(d); loadProject(); return d; };'
+                    ' const seen = (me) => { S.info.me = me; loadProject(); return [attention().map((x) => x[0]).sort(), [needsBanner(), waitBanner(), assumedBanner()].join("")]; }')
+
+    def test_in_a_shared_run_each_person_sees_only_their_own_milestones_needs_you_items(self):
+        self.maps(probe=f'(() => {{ {self.SHARED_NEEDS}; run(true, {{ needsYou: {{ reason: "pick", story: "M2/B1" }} }});'
+                        ' const out = { ann: seen("ann"), bo: seen("bo.berg") }; return out; })()')
+        out = self.probe()
+        self.assertEqual(out["ann"][0], ["a:0", "a:1", "a:2", "f:M1/A2", "f:M3/C2", "p:M1/A1", "p:M3/C1", "wait:M1", "wait:M3"])
+        self.assertEqual(out["bo"][0], ["a:0", "f:M2/B2", "f:M3/C2", "needs:pick", "p:M2/B1", "p:M3/C1", "wait:M2", "wait:M3"])
+        self.assertIn("M1's planning", out["ann"][1])
+        self.assertNotIn("M2's planning", out["ann"][1])
+        self.assertIn("M2's planning", out["bo"][1])
+        self.assertNotIn("M1's planning", out["bo"][1])
+        self.assertIn("3 to settle", out["ann"][1])
+        self.assertIn("1 to settle", out["bo"][1])
+
+    def test_in_a_shared_run_the_top_level_needs_you_stays_only_with_the_milestones_owner_or_nobody(self):
+        self.maps(probe=f'(() => {{ {self.SHARED_NEEDS}; const pick = (needsYou) => {{ run(true, {{ needsYou }}); return ["ann", "bo.berg"].map((me) => {{ S.info.me = me; loadProject(); return !!S.project.needsYou; }}); }};'
+                        ' return [pick({ reason: "x", story: "M2/B1" }), pick({ reason: "M1: x" }), pick({ reason: "M3: x" }), pick({ reason: "free text" }), pick(undefined)]; })()')
+        self.assertEqual(self.probe(), [[False, True], [True, False], [True, True], [False, False], [False, False]])
+
+    def test_in_a_shared_run_a_colleagues_waiting_card_says_who_it_waits_on_without_the_pulse(self):
+        self.maps(probe=f'(() => {{ {self.SHARED_NEEDS}; const d = run(true); d.epics[0].milestones.forEach((m) => {{ m.stories = []; m.pr = {{ state: "draft", number: 1 }}; }}); S.raw = JSON.stringify(d); S.info.me = "ann"; loadProject();'
+                        ' const card = (id) => fullMs(msOf(id), dict(msList().map((x) => [x.id, x]))); return ["M1", "M2", "M3"].map(card); })()')
+        mine, theirs, nobody = self.probe()
+        self.assertIn('<span class="pulse amber"></span><span class="badge needs">Waiting on you</span>', mine)
+        self.assertIn('<span class="badge needs">Waiting on bo.berg</span>', theirs)
+        self.assertNotIn("pulse amber", theirs)
+        self.assertNotIn("waits", re.search(r'class="fms ([^"]*)"', theirs).group(1).split())
+        self.assertIn("Waiting on you", nobody)
+
+    def test_a_person_with_their_own_needs_you_keeps_it_in_a_shared_run(self):
+        self.maps(probe='(() => { S.info.me = "ann"; const d = { project: { title: "T" }, needsYou: { reason: "old", story: "M2/B1" },'
+                        ' people: { ann: { needsYou: { reason: "mine" } }, "bo.berg": {} }, epics: [{ id: "e1", title: "E", milestones: [{ id: "M2", title: "b", status: "working", owner: "bo.berg" }] }] };'
+                        ' S.raw = JSON.stringify(d); loadProject(); return S.project.needsYou.reason; })()')
+        self.assertEqual(self.probe(), "mine")
+
+    def test_a_run_with_one_person_or_none_shows_every_needs_you_item(self):
+        self.maps(probe=f'(() => {{ {self.SHARED_NEEDS}; const out = [];'
+                         ' for (const people of [false, true]) { const d = run(people, { needsYou: { reason: "pick", story: "M2/B1" } }); if (people) { d.people = { ann: d.people.ann }; S.raw = JSON.stringify(d); }'
+                        ' out.push(seen("ann")); }'
+                        ' return [out.map((o) => o[0].length), out.map((o) => o[1].includes("M2\'s planning")), S.project.needsYou.reason]; })()')
+        counts, waits, needs = self.probe()
+        self.assertEqual(counts, [10, 13])
+        self.assertEqual((waits, needs), ([True, True], "pick"))
+
     def test_the_header_hints_who_runs_an_old_podium_and_only_them(self):
         self.maps(probe='(S.project.people = { "ann": {}, "mo.leon": {}, "cy": {} }, S.info.people = { "ann": { podium: { commit: "aaaaaaa", behind: 2, restart: true } },'
                         ' "mo.leon": { podium: { commit: "e6f6b8c", behind: 4 } }, "cy": { podium: { commit: "bbbbbbb", behind: 0 } } }, renderCrew(), $("crew").innerHTML)')

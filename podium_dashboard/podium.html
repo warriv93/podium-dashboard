@@ -1352,7 +1352,14 @@ function personal(d) {
   const pick = (k) => (k in mine ? mine[k] : d[k]);
   const numbered = (list, pre) => (Array.isArray(list) ? list : []).map((a, i) => ({ ...a, n: `${pre}${i}`, label: `A${i}`, shared: !!pre }));
   const assumptions = d.sync?.enabled || people ? [...numbered(mine.assumptions, ""), ...numbered(d.assumptions, "t")] : numbered(d.assumptions, "");
-  return { ...d, active: pick("active"), needsYou: pick("needsYou"), assumptions };
+  return { ...d, active: pick("active"), needsYou: sharedRun(d) && !("needsYou" in mine) ? ownNeedsYou(d) : pick("needsYou"), assumptions };
+}
+const sharedRun = (d) => !!d.sync?.enabled || Object.keys(d.people && typeof d.people === "object" ? d.people : {}).length > 1;
+function ownNeedsYou(d) {
+  const n = d.needsYou, path = String(n?.story || ""), lead = String(n?.reason || "").match(/^\s*([^\s:]+):/)?.[1];
+  const milestones = (d.epics || []).flatMap((E) => E.milestones || []);
+  const at = milestones.find((m) => String(m.id) === (path.includes("/") ? path.split("/")[0] : lead));
+  return n && at && (!at.owner || at.owner === S.info?.me) ? n : null;
 }
 /* a list field stored as anything else (text a mangled `set` wrote, say) would throw in every card that reads it
    and blank the whole map, so it is dropped with a warning naming it */
@@ -1542,6 +1549,8 @@ const personName = (who) => (isMe(who) ? "you" : esc(who));
 const ownerPill = (who, title) => `<span class="owner" style="background:${personColor(who)}" title="${esc(title)}">👤 <span class="who">${personName(who)}</span></span>`;
 const ownerDot = (who, title) => `<span class="owner dot${isMe(who) ? " me" : ""}" style="background:${personColor(who)}" title="${esc(title)}">${esc(initials(who))}</span>`;
 const ownerChip = (m, chip = ownerDot) => (m?.owner ? chip(m.owner, isMe(m.owner) ? `Yours (${m.owner}): only you plan and build it` : `${m.owner}'s: only they plan and build it`) : "");
+const mineOrNobody = (ms) => !sharedRun(S.project) || !msOf(ms)?.owner || isMe(msOf(ms).owner);
+const myAssumptions = () => (S.project?.assumptions || []).filter((a) => mineOrNobody(a.milestone));
 const shared = () => !!S.project && (!!S.project.people && typeof S.project.people === "object" || S.project.epics.some((E) => (E.milestones || []).some((m) => m.owner)));
 const claimBtn = (m, where = "") => (shared() && !m.owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Claim it, or give it to a colleague">Claim</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>` : "");
 const runPeople = () => [...new Set([...Object.keys(S.project?.people || {}), S.info?.me].filter(Boolean))].sort();
@@ -1841,14 +1850,14 @@ function fullMs(m, all) {
   else if (st === "moved") foot = movedPill(m, all) || `<span class="badge moved">Moved</span>`;
   else if (st === "dropped") foot = pick(`<span class="badge dropped">Dropped</span>`);
   else if (st === "done") foot = `<span class="badge done">Landed${m.shippedAt ? ` ${day(m.shippedAt)}` : ""}</span>${stories.length ? `<span>${stories.length} stories</span>` : ""}`;
-  else if (st === "working") foot = msWaits(m) ? `<span class="pulse amber"></span><span class="badge needs">Waiting on you</span><span>${msDoing(m)}</span>`
+  else if (st === "working") foot = msWaiting(m) ? `${msWaits(m) ? `<span class="pulse amber"></span>` : ""}<span class="badge needs">${waitLabel(m)}</span><span>${msDoing(m)}</span>`
     : `<span class="pulse"></span><span class="badge working">${planning(m) ? "Planning in progress" : "Working on"}</span><span>${msDoing(m)}${stories.length ? ` · ${merged}/${stories.length} merged` : ""}</span>`;
   else if (planAsked(m)) foot = `<span class="pulse"></span>${pick(`<span class="badge working">Planning requested</span>`)}<span>the orchestrator picks it up</span>`;
   else if (grilledWaits(m)) foot = `${pick(`<span class="badge grilled">Grilled</span>`)}<span>${esc(grilledWaits(m))}</span>${grilledWaits(m) === "ready to plan" ? planBtns(m) : ""}`;
   else if (left.length) foot = pick(`<span class="badge waiting">Needs ${esc(waitIds(left))}</span>`);
   else foot = `${pick(`<span class="badge ${UNSTARTED.includes(st) ? st : "ready"}">${{ __proto__: null, draft: "Draft", later: "Later" }[st] || "Ready"}</span>`)}${planBtns(m)}`;
   const cls = `${st === "working" && msWaits(m) ? "waits" : esc(st)}${waitingOn(m).length ? " waitfor" : ""}`;
-  if (S.open === m.id && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaits(m) && stories.length ? msPrPills(m) : foot)}${msBody(m)}</div>`;
+  if (S.open === m.id && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaiting(m) && stories.length ? msPrPills(m) : foot)}${msBody(m)}</div>`;
   const map = storyIndex(m);
   const dotted = wavesOf(stories).flat().map((s) => [s, viewStatus(s, map, m.id)]);
   const shown = dotted.length > DOT_ROOM ? dotted.slice(0, DOT_ROOM - 2) : dotted, rest = dotted.slice(shown.length);
@@ -2147,7 +2156,9 @@ function needsTarget() {
   return { ms: path.includes("/") ? path.split("/")[0] : S.project.active?.milestone, story: path ? path.split("/").pop() : null };
 }
 const needsMs = () => needsTarget().ms;
-function msWaits(m) {
+const msWaits = (m) => msWaiting(m) && mineOrNobody(m.id);
+const waitLabel = (m) => `Waiting on ${msWaits(m) ? "you" : personName(m.owner)}`;
+function msWaiting(m) {
   if (m.status !== "working" || (m.stories || []).some((s) => ["working", "approval"].includes(s.status))) return false;
   const pr = msPrs(m).some((p) => ["draft", "open"].includes(p.state));
   return pr || (!!S.project.needsYou && needsMs() === m.id);
@@ -2174,7 +2185,7 @@ function waitPills(m) {
 }
 function waitBanner() {
   const all = dict(msList().map((x) => [x.id, x]));
-  return msList().filter((m) => waitingOn(m).length).map((m) => {
+  return msList().filter((m) => waitingOn(m).length && mineOrNobody(m.id)).map((m) => {
     const on = waitingOn(m), reason = on.map((w) => w.reason).filter(Boolean).join("; ");
     const plan = orch() ? on.filter((w) => all[w.id] && [...UNSTARTED, "todo", "ready"].includes(all[w.id].status))
       .map((w) => `<button class="btn" data-act="plan" data-id="${esc(w.id)}">Plan ${esc(w.id)}</button>`).join("") : "";
@@ -2288,7 +2299,7 @@ const assumptionName = (id) => {
   return a ? `${a.label}${a.shared ? " (shared)" : ""}` : `A${id}`;
 };
 function assumedBanner() {
-  const open = (S.project?.assumptions || []).filter((a) => a.status === "open");
+  const open = myAssumptions().filter((a) => a.status === "open");
   if (!open.length) return "";
   const word = { confirm: "Confirmed", reverse: "Reversed" };
   const items = open.map((a) => {
@@ -2306,7 +2317,7 @@ function assumedBanner() {
 async function settle(action, id) {
   if (refuseDotted(id)) return;
   let note = "";
-  const all = id === "all", open = (S.project?.assumptions || []).filter((a) => a.status === "open" && !S.settling?.[a.n]).map((a) => a.n);
+  const all = id === "all", open = myAssumptions().filter((a) => a.status === "open" && !S.settling?.[a.n]).map((a) => a.n);
   if (all && !window.confirm(`Confirm all ${open.length} decisions the orchestrator made while you were away?`)) return;
   if (action === "reverse") {
     note = window.prompt(`Reverse ${assumptionName(id)}: what should it be instead? (optional)`, "");
@@ -2558,17 +2569,17 @@ function attention() {
   if (!P) return out;
   if (P.needsYou) out.push([`needs:${P.needsYou.reason}`, `Needs you: ${P.needsYou.reason}`, "amber"]);
   handedToMe().forEach((e) => out.push([`handed:${e.milestone}`, `${e.by} gave you ${e.milestone}`, "amber"]));
-  msList().forEach((m) => { if (waitingOn(m).length) out.push([`wait:${m.id}`, `${m.id}'s planning recommends doing ${waitingOn(m).map((w) => w.id).join(", ")} first`, "amber"]); });
+  msList().forEach((m) => { if (waitingOn(m).length && mineOrNobody(m.id)) out.push([`wait:${m.id}`, `${m.id}'s planning recommends doing ${waitingOn(m).map((w) => w.id).join(", ")} first`, "amber"]); });
   prsToReview().forEach((pr) => {
     out.push([`pr:${prKey(pr.ms, pr.repo, pr.number)}`, `${pr.ms} draft PR #${pr.number} to review`, "amber"]);
     lookedBy(pr).forEach((who) => out.push([`looked:${prKey(pr.ms, pr.repo, pr.number)}:${who}`, `${who} looked at ${pr.ms} #${pr.number}`, "amber"]));
   });
-  (P.assumptions || []).forEach((a) => { if (a.status === "open" && !S.settling?.[a.n]) out.push([`a:${a.n}`, `${assumptionName(a.n)} to settle: ${a.short || a.question}`, "amber"]); });
-  P.epics.forEach((E) => (E.milestones || []).forEach((m) => (m.stories || []).forEach((s) => {
+  myAssumptions().forEach((a) => { if (a.status === "open" && !S.settling?.[a.n]) out.push([`a:${a.n}`, `${assumptionName(a.n)} to settle: ${a.short || a.question}`, "amber"]); });
+  P.epics.forEach((E) => (E.milestones || []).filter((m) => mineOrNobody(m.id)).forEach((m) => (m.stories || []).forEach((s) => {
     if (s.status === "failed") out.push([`f:${m.id}/${s.id}`, `${m.id} · ${s.id} failed`, "red"]);
     if (s.status === "approval") out.push([`p:${m.id}/${s.id}`, `${m.id} · ${s.id} waits for approval`, "amber"]);
   })));
-  P.epics.forEach((E) => (E.milestones || []).forEach((m) => { if (completedInAsanaNotLanded(m) && !S.asanaChoice?.[m.id]) out.push([`asana:${m.id}`, `${m.id} is done in Asana: skip building it?`, "amber"]); }));
+  P.epics.forEach((E) => (E.milestones || []).filter((m) => mineOrNobody(m.id)).forEach((m) => { if (completedInAsanaNotLanded(m) && !S.asanaChoice?.[m.id]) out.push([`asana:${m.id}`, `${m.id} is done in Asana: skip building it?`, "amber"]); }));
   return out;
 }
 function setFavicon(dot) {
@@ -3196,8 +3207,8 @@ function valueEffort(m) {
 function milestoneSheet(m) {
   const map = msById(), st = viewStatus(m, map);
   const stories = m.stories || [];
-  const wt = st === "working" && msWaits(m), bst = wt ? "needs" : grilledWaits(m) ? "grilled" : st;
-  const label = isResearch(m) ? (st === "done" ? "Answered" : "Research") : wt ? "Waiting on you" : grilledWaits(m) ? `Grilled · ${grilledWaits(m)}` : st === "working" && planning(m) ? "Planning in progress" : planAsked(m) ? "Planning requested" : { __proto__: null, done: "Completed", working: "Working on", ready: "Ready", waiting: "Waiting on dependencies", draft: "Draft", later: "Later", dropped: "Dropped", moved: "Moved" }[st] || st;
+  const wt = st === "working" && msWaiting(m), bst = wt ? "needs" : grilledWaits(m) ? "grilled" : st;
+  const label = isResearch(m) ? (st === "done" ? "Answered" : "Research") : wt ? waitLabel(m) : grilledWaits(m) ? `Grilled · ${grilledWaits(m)}` : st === "working" && planning(m) ? "Planning in progress" : planAsked(m) ? "Planning requested" : { __proto__: null, done: "Completed", working: "Working on", ready: "Ready", waiting: "Waiting on dependencies", draft: "Draft", later: "Later", dropped: "Dropped", moved: "Moved" }[st] || st;
   const blocks = S.epic.milestones.filter((x) => (x.deps || []).includes(m.id));
   const actions = [
     orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(m.id)}">Plan milestone</button>${copyBtn("plan", m.id)}` : "",
