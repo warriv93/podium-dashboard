@@ -2721,6 +2721,12 @@ class HostileRun(unittest.TestCase):
             for card in cards.values():
                 self.assertNotIn('data-copy', card)
 
+    def test_a_milestone_sheet_offers_plan_milestone_without_a_copy_button(self):
+        self.rendered(self.action_run(), [], PROGRESS, (), probe="(async () => { await openSheet({ ms: 'M3' }); return $('sheet-body').innerHTML; })()")
+        body = json.loads([h for h in self.html if h.startswith("PROBE ")][-1][len("PROBE "):])
+        self.assertNotIn('data-copy="plan"', body)
+        self.assertNotIn('Plan milestone</button>${copyBtn', open(PAGE).read())
+
     def test_a_closed_card_shows_no_mock_plan_or_story_and_an_expanded_one_shows_all_three(self):
         closed = self.milestone_cards(self.action_run())["M3"]
         for marker in ("mockbtn", 'data-act="plan"', "dsbtn"):

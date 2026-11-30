@@ -3282,7 +3282,7 @@ function milestoneSheet(m) {
   const label = isResearch(m) ? (st === "done" ? "Answered" : "Research") : wt ? waitLabel(m) : grilledWaits(m) ? `Grilled · ${grilledWaits(m)}` : st === "working" && planning(m) ? "Planning in progress" : planAsked(m) ? "Planning requested" : { __proto__: null, done: "Completed", working: "Working on", ready: "Ready", waiting: "Waiting on dependencies", draft: "Draft", later: "Later", dropped: "Dropped", moved: "Moved" }[st] || st;
   const blocks = S.epic.milestones.filter((x) => (x.deps || []).includes(m.id));
   const actions = [
-    orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(m.id)}">Plan milestone</button>${copyBtn("plan", m.id)}` : "",
+    orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(m.id)}">Plan milestone</button>` : "",
     claimBtn(m, "sheet:"),
   ].join(" ");
   const q = m.quality?.gate;
