@@ -103,6 +103,24 @@ class Renumber(Repair):
         self.renumber("M4@us2")
         self.assertEqual(json.loads(self.read("podium/handoffs.json")), {"M31/S1": {"at": "t"}, "M30/S2": {"at": "t"}})
 
+    def test_moves_its_epic_named_handoff_keys_and_gives_the_namesake_its_keys_bare(self):
+        self.write("podium/handoffs.json", json.dumps({"M4@us2/S1": {"at": "t"}, "M4@us1/S9": {"at": "u"}}))
+        self.renumber("M4@us2")
+        self.assertEqual(json.loads(self.read("podium/handoffs.json")), {"M31/S1": {"at": "t"}, "M4/S9": {"at": "u"}})
+
+    def test_the_run_is_clean_for_doctor_after(self):
+        self.renumber("M4@us2")
+        self.assertEqual(self.podium("--dir", self.run, "doctor").stdout, "OK\n")
+
+    def test_an_id_unsafe_as_a_path_is_refused_and_nothing_moves(self):
+        data = self.state(self.run)
+        for e in data["epics"]:
+            e["milestones"].append({"id": "../../outside", "status": "todo", "stories": []})
+        with open(self.path("podium/podium.json"), "w") as f:
+            json.dump(data, f)
+        self.write("outside/secret", "keep\n")
+        self.assert_refused(lambda code: self.renumber("../../outside@us2", code=code), "no milestone id")
+
     def test_moves_the_files_named_for_it_and_the_paths_pointing_at_them(self):
         self.renumber("M4@us2")
         self.assertEqual(self.read("podium/stories/M31/S1.md"), "Story S1 of M4\n")
@@ -134,7 +152,8 @@ class Renumber(Repair):
         [event] = self.new_events()
         self.assertEqual({k: event[k] for k in ("type", "from", "to", "epic")},
                          {"type": "renumbered", "from": "M4", "to": "M31", "epic": "us2"})
-        self.assertEqual(sorted(event["moved"]), ["podium/stories/M4", "spec-brief-m4.md", "spec/m4"])
+        self.assertEqual(sorted(event["moved"]), [["podium/stories/M4", "podium/stories/M31"],
+                                                  ["spec-brief-m4.md", "spec-brief-m31.md"], ["spec/m4", "spec/m31"]])
 
     def test_takes_a_given_free_id(self):
         self.assertEqual(self.renumber("M4@us2", "M12").stdout, "RENUMBERED M4@us2 -> M12 (3 files)\n")

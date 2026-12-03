@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from podium_dashboard import extension, human, sync, update
 from podium_dashboard.commands import split_flags
-from podium_dashboard.files import NOW, write_atomic
+from podium_dashboard.files import NOW, records, write_atomic
 
 KINDS = ("retro", "tokens", "design")
 FIXES = ("check", "pointer", "standard", "delete", "access", "script", "flag", "brief", "model", "tool")
@@ -76,18 +76,6 @@ def content(g, commit):
         return b""
     r = g.run("cat-file", "blob", f"{commit}:{FILE}", text=False)
     return b"" if r.returncode else r.stdout
-
-
-def records(data):
-    found = []
-    for line in data.decode(errors="replace").splitlines():
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(r, dict):
-            found.append(r)
-    return found
 
 
 def push(url, slug, record):

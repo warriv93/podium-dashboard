@@ -362,7 +362,7 @@ CLICK_EVERY_CONTROL = r"""(async () => {
   const second = () => $("map").innerHTML.split('<div class="fms ').filter((c) => c.includes("Second")).join("");
   S.prioPick = S.statePick = S.ownerMenu = "REF";
   S.project.people = { ann: {}, bo: {} };
-  S.open = "ID";
+  S.open = "REF";
   render();
   const shown = [second(), $("banner").innerHTML];
   for (const sel of [{ ms: "REF" }, { ms: "REF", story: "S1" }, { ms: "REF", story: "S2" }]) { await openSheet(sel); shown.push($("sheet-head").innerHTML, $("sheet-body").innerHTML); }
@@ -2324,7 +2324,7 @@ class HostileRun(unittest.TestCase):
         self.assertEqual(self.probe(), [[["/owner/M3?to=cy", "POST"], ["/owner/M3?to=", "POST"]], None])
 
     def clicked(self, run, handoffs=None, ref="M4@us2"):
-        self.maps(run, probe=CLICK_EVERY_CONTROL.replace("REF", ref).replace("ID", ref.split("@")[0]), **({"podium/handoffs.json": json.dumps(handoffs)} if handoffs else {}))
+        self.maps(run, probe=CLICK_EVERY_CONTROL.replace("REF", ref), **({"podium/handoffs.json": json.dumps(handoffs)} if handoffs else {}))
         return [unquote(c) for c in self.probe()["calls"] if not c.endswith(".progress")]
 
     def test_every_request_a_card_makes_for_one_of_two_milestones_with_an_id_names_that_milestone(self):

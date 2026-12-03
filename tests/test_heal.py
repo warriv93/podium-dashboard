@@ -27,6 +27,11 @@ class Clashes(unittest.TestCase):
         mine, theirs = run_data({"us1": ["M1", "M2"]}), run_data({"us1": ["M1", "M3"]})
         self.assertEqual((sync.clashes(base, mine, theirs), sync.clashes(base, base, base)), ([], []))
 
+    def test_an_id_or_epic_unsafe_as_a_path_never_clashes(self):
+        for mine in (run_data({"us1": ["../../.ssh"]}), run_data({"../x": ["M4"]})):
+            theirs = {"epics": [{"id": "us9", "milestones": [m for e in mine["epics"] for m in e["milestones"]]}]}
+            self.assertEqual(sync.clashes({}, mine, theirs), [])
+
     def test_without_a_base_every_shared_id_was_added_by_both(self):
         self.assertEqual(sync.clashes({}, run_data({"us1": ["M1", "M2"]}), run_data({"us2": ["M2"]})), [("M2", "us1")])
 
@@ -64,7 +69,8 @@ class Heal(SyncCase):
         a, b = self.a, self.b
         self.assertEqual((self.story(b, "M5"), self.story(b, "M4")), ("bob's story\n", "ann's story\n"))
         self.assertEqual(self.events(b, "renumbered"), [{"type": "renumbered", "by": "bob", "from": "M4", "to": "M5",
-                                                         "epic": b_epic, "moved": ["podium/stories/M4"], "reason": "sync"}])
+                                                         "epic": b_epic, "moved": [["podium/stories/M4", "podium/stories/M5"]],
+                                                         "reason": "sync"}])
         self.assertIn("M4 is now M5: ann added M4 first", self.need(b, "bob"))
         self.assertRegex(sync.save(b), r"^(SAVED|UNCHANGED)")
         self.assertRegex(sync.pull(a), r"^PULLED ")
@@ -112,6 +118,14 @@ class Heal(SyncCase):
         self.assertEqual((self.story(self.b, "M4"), self.story(self.b, "M5")), ("bob's story\n", None))
         self.assertEqual((self.remote_tip(), self.events(self.b, "renumbered")), (tip, []))
         self.assertRegex(self.need(self.b, "bob"), r"M4.*podium renumber M4@us1")
+
+    def test_a_done_milestone_with_a_leftover_progress_file_is_renumbered(self):
+        self.add(self.a, "us1", "M4")
+        self.assertRegex(sync.save(self.a), r"^SAVED ")
+        self.add(self.b, "us1", "M4")
+        self.set_status(self.b, "M4", "done")
+        self.write(os.path.join(self.b.dir, "stories", "M4", "S1.progress"), "2026-12-03T10:00:00Z DONE\n")
+        self.assertRegex(sync.save(self.b), r"^SAVED [0-9a-f]{7} save RENUMBERED M4 -> M5$")
 
     def test_two_machines_that_renumbered_to_one_id_offline_heal_once_more(self):
         for p in (self.a, self.b):

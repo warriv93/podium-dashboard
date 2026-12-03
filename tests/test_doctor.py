@@ -1,9 +1,13 @@
 """Tests for `podium doctor`: one line per problem, or OK."""
 import json
 import os
+import contextlib
+import io
 import unittest
 
+from podium_dashboard import doctor, sync
 from tests.test_cli import Cli
+from tests.test_sync import SyncCase
 
 
 def milestone(mid, **extra):
@@ -39,6 +43,10 @@ class Doctor(Cli):
             "PR-DRIFT M2 api #5 field=merged event=open",
             "PR-NO-EVENT M2 web #6",
             "UNKNOWN-KEY M2 prs"])
+
+    def test_a_decision_affecting_a_free_text_area_is_no_finding(self):
+        data = run_data(decisions=[{"id": "D1", "affects": ["login", "M1"]}, {"id": "D2", "affects": ["M9"]}])
+        self.assertEqual(self.doctor(data, code=1), ["MISSING D2 affects M9"])
 
     def test_two_milestones_sharing_a_pr_number_are_no_finding(self):
         data = run_data()
@@ -97,6 +105,16 @@ class DoctorFix(Cli):
         self.assertEqual(self.fix(data), ["FIXED cleared active M9"])
         self.assertNotIn("milestone", self.state(self.run)["active"])
 
+    def test_another_persons_active_naming_no_milestone_is_left_to_them(self):
+        data = run_data(people={"ann": {"active": {"milestone": "M9"}}})
+        self.assertEqual(self.fix(data, code=1), ["LEFT MISSING people.ann active M9: a person must decide"])
+        self.assertEqual(self.state(self.run)["people"], data["people"])
+
+    def test_a_duplicate_inside_one_epic_is_left(self):
+        data = run_data()
+        data["epics"][0]["milestones"].append(milestone("M1", owner="bob"))
+        self.assertEqual(self.fix(data, code=1), ["LEFT DUPLICATE M1 in e, e: one epic holds it twice: fix it by hand"])
+
     def test_a_duplicate_with_both_or_neither_copy_mine_is_left(self):
         for owners, why in ((("bob", "bob"), "both copies are mine"), (("ann", "cy"), "neither copy is mine")):
             with self.subTest(owners=owners):
@@ -141,3 +159,13 @@ class DoctorFix(Cli):
         out = self.fix(data, code=1)
         self.assertEqual(out[:2], ["FIXED renumbered M4@us2 -> M5", "FIXED cleared active M9"])
         self.assertEqual(out[2:], ["LEFT MISSING M4@us1 deps M8: a person must decide"])
+
+
+class DoctorFixWhileSyncing(SyncCase):
+    def test_a_fix_is_saved_and_pushed(self):
+        p = self.as_("bob", self.run_in(self.clone("a"), clashing()))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            doctor.cmd_doctor(p, ["--fix"])
+        self.assertRegex(out.getvalue(), r"FIXED renumbered M4@us2 -> M5\nSAVED ")
+        self.assertEqual(sync.save(p), "UNCHANGED")

@@ -8,7 +8,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from podium_dashboard import allocate, sync  # noqa: E402
+from podium_dashboard import allocate, cli, sync  # noqa: E402
 from tests.test_cli import Cli  # noqa: E402
 from tests.test_sync import SyncCase  # noqa: E402
 
@@ -88,6 +88,14 @@ class AddWhileSyncing(SyncCase):
         self.assertRegex(sync.save(a), r"^SAVED ")
         self.assertEqual(self.add(b, "us1", '{"title":"X"}'), "M32\n")
         self.assertEqual([m["id"] for m in b.data["epics"][0]["milestones"]], ["M3", "M32"])
+
+    def test_the_command_prints_only_the_id_and_its_save_line_goes_to_stderr(self):
+        p = self.run_in(self.clone("a"), RUN)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            cli.main(["--dir", p.root, "add", "us1", '{"title":"X"}'])
+        self.assertEqual(out.getvalue(), "M31\n")
+        self.assertRegex(err.getvalue(), r"^SAVED \w+ M31 added")
 
     def test_allocates_from_this_machine_when_the_remote_does_not_answer(self):
         p = self.run_in(self.clone("a"), RUN, remote="nowhere")

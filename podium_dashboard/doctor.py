@@ -1,12 +1,14 @@
 """Report what is broken in a run, and with --fix heal what is safe to heal without a person."""
-import json
 import os
+import re
 import sys
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from podium_dashboard import sync
+from podium_dashboard.files import records
 from podium_dashboard.renumber import Refused, dig, mentions, renumber
-from podium_dashboard.state import find_milestone, homed_milestones, milestone_homes, ref_of, split_ref
+from podium_dashboard.state import homed_milestones, milestone_homes, ref_of, split_ref
 
 UNKNOWN_KEYS = ("prs",)
 
@@ -23,16 +25,12 @@ def pr_states(p):
     """{(repo or None, number): the state of the last `pr` event naming them}."""
     states = {}
     try:
-        with open(os.path.join(p.dir, "events.jsonl")) as f:
-            lines = f.read().splitlines()
+        with open(os.path.join(p.dir, "events.jsonl"), "rb") as f:
+            events = records(f.read())
     except FileNotFoundError:
         return states
-    for line in lines:
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(event, dict) and event.get("type") == "pr" and "number" in event and "state" in event:
+    for event in events:
+        if event.get("type") == "pr" and "number" in event and "state" in event:
             states[(event.get("repo"), event["number"])] = event["state"]
     return states
 
@@ -48,8 +46,14 @@ def pr_fields(m):
     return [(repo, pr) for repo, pr in found + [("-", m.get("pr"))] if isinstance(pr, dict) and "number" in pr]
 
 
-def names_nothing(known, ref):
+MILESTONE_ID = re.compile(r"[A-Za-z]+\d+")
+
+
+def names_nothing(known, field, ref):
+    """Whether `ref` names no milestone; a decision's `affects` may also hold a free-text area, never a finding."""
     mid, epic = split_ref(ref)
+    if field == "affects" and not MILESTONE_ID.fullmatch(mid):
+        return False
     return mid not in known or epic not in (None, *known[mid])
 
 
@@ -60,11 +64,15 @@ def clearing_active(p, path, value):
     return clear
 
 
+def my_active(p, path):
+    return path[0] == "active" or path[:2] == ("people", p.me)
+
+
 def missing(p):
     known = milestone_homes(p.data)
     return [Problem("MISSING", f"MISSING {holder} {field} {value}",
-                    clearing_active(p, path, value) if field == "active" else None)
-            for path, holder, field, value in mentions(p.data) if names_nothing(known, value)]
+                    clearing_active(p, path, value) if field == "active" and my_active(p, path) else None)
+            for path, holder, field, value in mentions(p.data) if names_nothing(known, field, value)]
 
 
 def renumbering(p, ref):
@@ -79,9 +87,11 @@ def duplicates(p):
     for mid, epics in milestone_homes(p.data).items():
         if len(epics) < 2:
             continue
-        mine = [e for e in epics if find_milestone(p.data, f"{mid}@{e}").get("owner") == p.me]
+        mine = [e for e, m in homed_milestones(p.data) if m.get("id") == mid and m.get("owner") == p.me]
         line = f"DUPLICATE {mid} in {', '.join(epics)}"
-        if len(mine) == 1:
+        if len(set(epics)) < len(epics):
+            found.append(Problem("DUPLICATE", line, None, "one epic holds it twice: fix it by hand"))
+        elif len(mine) == 1:
             found.append(Problem("DUPLICATE", line, renumbering(p, f"{mid}@{mine[0]}")))
         else:
             found.append(Problem("DUPLICATE", line, None, "both copies are mine" if mine else "neither copy is mine"))
@@ -130,9 +140,11 @@ def cmd_doctor(p, args):
     found = problems(p)
     if args:
         lines = [healed(problem) for problem in found]
+        if lines:
+            print("\n".join(lines))
         if any(line.startswith("FIXED") for line in lines):
             p.save()
-        print("\n".join(lines)) if lines else None
+            sync.autosave(p)
         sys.exit(1 if any(line.startswith("LEFT") for line in lines) else 0)
     for problem in found:
         print(problem.line)

@@ -36,6 +36,11 @@ def valid_id(x):
     return isinstance(x, str) and bool(ID.fullmatch(x))
 
 
+def prefix_of(mid):
+    """The letters a milestone id starts with, `M` when none: the prefix its renumbered id keeps."""
+    return re.match(r"[A-Za-z]*", mid)[0] or "M"
+
+
 def podium_dir(root):
     """The orchestrator's own folder in the run dir, `<run dir>/podium/`; a run begun before it keeps its files in
     the run dir itself (podium.json at the top) and is read there until they are moved."""
@@ -250,7 +255,8 @@ class Podium:
         """Ids of m's stories the user took to a session of their own (handoffs.json, the Podium's copy button)."""
         try:
             with open(os.path.join(self.dir, "handoffs.json")) as f:
-                return {k.rsplit("/", 1)[1] for k in json.load(f) if k.startswith(ref_of(self.data, m) + "/")}
+                keys = (ref_of(self.data, m) + "/", m.get("id") + "/")
+                return {k.rsplit("/", 1)[1] for k in json.load(f) if k.startswith(keys)}
         except (OSError, ValueError):
             return set()
 

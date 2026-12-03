@@ -285,6 +285,7 @@ COMMANDS
         Serve the Podium for the run, or watch it. `server --lan` serves it to another
         machine too, behind the key in the `lan` URL it prints.
 """
+import contextlib
 import importlib
 import os
 import sys
@@ -295,7 +296,7 @@ from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, c
                                        cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
                                        cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
 from podium_dashboard.plugins import asana
-from podium_dashboard.state import Podium, find_run
+from podium_dashboard.state import Ambiguous, NotFound, Podium, find_run
 
 COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_batch, "ready": cmd_ready,
             "next-id": cmd_next_id, "add": allocate.cmd_add, "doctor": doctor.cmd_doctor, "rm": renumber.cmd_rm,
@@ -307,6 +308,7 @@ COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_b
             "finding": findings.cmd_finding, "findings": findings.cmd_findings, "decision": decisions.cmd_decision,
             "decisions": decisions.cmd_decisions, "ports": ports.cmd_ports, "artifact": artifact.cmd_artifact}
 SUBCOMMANDS = ("server", "watch")
+STDOUT_IS_DATA = {"add"}
 NO_PODIUM = {"hours", "human", "whoami", "ports", "self-update", "tokens"}
 
 
@@ -375,7 +377,8 @@ def main(argv=None):
         fail(f"unknown command {verb!r}; `podium` lists them")
     try:
         command(p, args)
-    except LookupError as e:
+    except (NotFound, Ambiguous) as e:
         sys.exit(str(e))
-    sync.autosave(p)
+    with contextlib.redirect_stdout(sys.stderr) if verb in STDOUT_IS_DATA else contextlib.nullcontext():
+        sync.autosave(p)
 

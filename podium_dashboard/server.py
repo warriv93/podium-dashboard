@@ -215,11 +215,6 @@ def story_of(p, ident):
     return (m, s) if s else (None, None)
 
 
-def find_story(root, ident):
-    p = load_podium(root)
-    return story_of(p, ident) if p else (None, None)
-
-
 PAGE = os.path.join(PACKAGE, "podium.html")
 PAGE_PATHS = ("/", "/index.html", "/podium.html")
 SEASON_DIR = os.path.join(PACKAGE, "season")

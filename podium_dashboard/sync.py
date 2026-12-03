@@ -38,9 +38,9 @@ import tempfile
 from datetime import datetime, timezone
 
 from podium_dashboard import extension, human, renumber
-from podium_dashboard.files import MACHINE_FILES, SHARED_FILES, git_argv, write_atomic
+from podium_dashboard.files import MACHINE_FILES, SHARED_FILES, git_argv, records, write_atomic
 from podium_dashboard.merge import DuplicateIds, rebase
-from podium_dashboard.state import find_milestone, homed_milestones, next_id, person_of, watcher_running
+from podium_dashboard.state import find_milestone, homed_milestones, next_id, person_of, prefix_of, valid_id, watcher_running
 
 ALWAYS_MAJOR = {"finding", "finding-resolved", "reviewed"}
 MAJOR = {"status", "grilled", "failed", "landed", "settled", "owner", "moved", "decision", "decision-closed", "added", "removed",
@@ -848,7 +848,8 @@ def clashes(base, mine, theirs):
     epic of mine's record."""
     ids = lambda data: {m.get("id") for _, m in homed_milestones(data)}
     added = ids(theirs) - ids(base) - {None}
-    return [(m["id"], epic) for epic, m in homed_milestones(mine) if m.get("id") in added]
+    return [(m["id"], epic) for epic, m in homed_milestones(mine) if m.get("id") in added and valid_id(m["id"])
+            and valid_id(epic)]
 
 
 def commit_data(p, g, commit):
@@ -858,12 +859,8 @@ def commit_data(p, g, commit):
 def adder(p, g, files, mid):
     """Who added milestone `mid` in a commit's `files`: its `added` event's author, else the record's owner."""
     sha = files.get(posixpath.join(posixpath.dirname(podium_json(p)), "events.jsonl"))
-    for line in g.cat(sha).decode(errors="replace").splitlines() if sha else []:
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(e, dict) and e.get("type") == "added" and e.get("milestone") == mid and e.get("by"):
+    for e in records(g.cat(sha)) if sha else []:
+        if e.get("type") == "added" and e.get("milestone") == mid and e.get("by"):
             return e["by"]
     return owners(podium_data(podium_blob(p, g, files))).get(mid) or "the remote"
 
@@ -880,7 +877,8 @@ def heal(p, g, base, remote):
     found = [(mid, f"{mid}@{epic}") for mid, epic in clashes(commit_data(p, g, base), p.data, theirs)]
     owner = lambda ref: find_milestone(p.data, ref).get("owner") or p.me
     for mid, ref in found:
-        why = renumber.live(p, find_milestone(p.data, ref))
+        m = find_milestone(p.data, ref)
+        why = renumber.live(p, m, force=m.get("status") == "done")
         if why:
             tell(p.data, owner(ref), f"{ref} clashes with the remote's {mid} and cannot move ({why}): once it is free,"
                                      f" run podium renumber {ref}")
@@ -890,8 +888,8 @@ def heal(p, g, base, remote):
     done = []
     for mid, ref in found:
         who = owner(ref)
-        new = next_id({"epics": p.epics() + (theirs.get("epics") or [])}, re.match(r"[A-Za-z]*", mid)[0] or "M")
-        done.append(renumber.renumber(p, ref, new, reason="sync"))
+        new = next_id({"epics": p.epics() + (theirs.get("epics") or [])}, prefix_of(mid))
+        done.append(renumber.renumber(p, ref, new, reason="sync", force=True))
         tell(p.data, who, f"{mid} is now {new}: {adder(p, g, files, mid)} added {mid} first")
     if done:
         p.save()
@@ -981,8 +979,9 @@ def _save(p, g, message):
                     g.update_ref(remote, local)
                 return "UNCHANGED"
             if remote and local and not g.ancestor(remote, local):
-                healed = heal(p, g, g.merge_base(local, remote), remote)
-                tree = state_tree(p, g) if healed else tree
+                now = heal(p, g, g.merge_base(local, remote), remote)
+                healed += now
+                tree = state_tree(p, g) if now else tree
             head = local if tree == g.tree_of(local) else g.commit(tree, [local] if local else [], f"podium: {message}")
             if remote and not g.ancestor(remote, head):
                 if g.ancestor(head, remote):

@@ -1,6 +1,7 @@
 """The files of a run's `podium/` folder, the one way they are written (whole, through a temp file), and the one way
 the tool runs git on folders a pull may have written."""
 import glob
+import json
 import os
 from datetime import datetime, timezone
 
@@ -31,3 +32,16 @@ def write_atomic(path, content):
     with open(tmp, "wb" if isinstance(content, bytes) else "w") as f:
         f.write(content)
     os.replace(tmp, path)
+
+
+def records(data):
+    """The JSON objects of a JSONL file's bytes, one per line, skipping lines that are no object."""
+    found = []
+    for line in data.decode(errors="replace").splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict):
+            found.append(r)
+    return found

@@ -243,16 +243,17 @@ def cmd_move(p, args):
         sys.exit(f"podium: cannot move {m['id']} into itself")
     if str(m["id"]) in move_chain({str(x.get("id")): x for x in p.milestones()}, str(target["id"])):
         sys.exit(f"podium: {target['id']} is moved into {m['id']}: moving {m['id']} into it makes a cycle")
+    mine, theirs = ref_of(p.data, m), ref_of(p.data, target)
     if m.get("status") == "moved":
         try:
             before = find_milestone(p.data, m.get("movedTo"))
-        except NotFound:
+        except (NotFound, Ambiguous):
             before = {}
         if isinstance(before.get("includes"), list):
-            before["includes"] = [x for x in before["includes"] if x != m["id"]]
-    m["status"], m["movedTo"] = "moved", target["id"]
+            before["includes"] = [x for x in before["includes"] if x not in (m["id"], mine)]
+    m["status"], m["movedTo"] = "moved", theirs
     includes = target["includes"] if isinstance(target.get("includes"), list) else []
-    target["includes"] = includes + ([] if m["id"] in includes else [m["id"]])
+    target["includes"] = includes + ([] if mine in includes else [mine])
     pattern = values.get("--pattern")
     p.event("moved", m["id"], to=target["id"], **({"pattern": pattern} if pattern else {}))
     p.save()
@@ -387,7 +388,7 @@ def require_owner(p, milestone_id, force=False, claim=True):
     if owner and owner != p.me:
         refuse(m["id"], owner)
     if not owner and p.synced() and claim:
-        print(f"claimed {claim_milestone(p, m['id'])}")
+        print(f"claimed {claim_milestone(p, ref_of(p.data, m))}")
 
 
 def take(p, item_id, find, kind="milestone", force=False):

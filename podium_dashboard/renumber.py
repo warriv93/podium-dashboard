@@ -9,11 +9,19 @@ import sys
 from dataclasses import dataclass
 
 from podium_dashboard.files import write_atomic
-from podium_dashboard.state import find_milestone, homed_milestones, next_id, ref_of, split_ref, valid_id
+from podium_dashboard.state import (find_milestone, homed_milestones, milestone_homes, next_id, prefix_of, ref_of,
+                                    split_ref, valid_id)
 
 
 class Refused(Exception):
     """Why a renumber or rm changed nothing, as one line."""
+
+
+@dataclass(frozen=True)
+class Removed:
+    id: str
+    epic: str
+    stripped: list
 
 
 @dataclass(frozen=True)
@@ -146,17 +154,37 @@ def repoint(p, node, moves):
             repoint(p, value, moves)
 
 
-def rekey_handoffs(p, old, new):
+def story_ids(data, mid, epic):
+    return {s.get("id") for e, m in homed_milestones(data) if m.get("id") == mid and e == epic
+            for s in listed(m, "stories") if isinstance(s, dict)}
+
+
+def rekey_handoffs(p, old, new, epic, homes):
+    """Point handoffs.json's keys for milestone `old` of `epic` at `new`: its `<old>@<epic>/` keys, and the bare
+    `<old>/<story>` ones naming a story only it holds. A namesake left holding `old` alone gets its `@<epic>` keys
+    bare."""
     path = os.path.join(p.dir, "handoffs.json")
     try:
         with open(path) as f:
             handoffs = json.load(f)
     except (OSError, ValueError):
         return
-    prefix = f"{old}/"
-    if isinstance(handoffs, dict) and any(k.startswith(prefix) for k in handoffs):
-        rekeyed = {f"{new}/{k[len(prefix):]}" if k.startswith(prefix) else k: v for k, v in handoffs.items()}
-        write_atomic(path, json.dumps(rekeyed, indent=2, ensure_ascii=False) + "\n")
+    if not isinstance(handoffs, dict):
+        return
+    others = [e for e in homes if e != epic]
+    theirs = set().union(*(story_ids(p.data, old, e) for e in others))
+    bare = (f"{old}@{others[0]}/",) if len(others) == 1 else ()
+
+    def rekeyed(key):
+        if key.startswith(f"{old}@{epic}/"):
+            return f"{new}/{key.rsplit('/', 1)[1]}"
+        if key.startswith(f"{old}/") and key[len(old) + 1:] not in theirs:
+            return f"{new}/{key[len(old) + 1:]}"
+        hit = next((k for k in bare if key.startswith(k)), None)
+        return f"{old}/{key[len(hit):]}" if hit else key
+    moved = {rekeyed(k): v for k, v in handoffs.items()}
+    if list(moved) != list(handoffs):
+        write_atomic(path, json.dumps(moved, indent=2, ensure_ascii=False) + "\n")
 
 
 def free_id(p, new, prefix):
@@ -174,7 +202,9 @@ def renumber(p, ref, new=None, reason=None, force=False):
     reference to it; the caller saves. Raises Refused and changes nothing when it may not."""
     epic, m = located(p, ref)
     old = m["id"]
-    new = free_id(p, new, (re.match(r"[A-Za-z]*", old)[0] or "M"))
+    if not valid_id(old):
+        raise Refused(f"{old!r} is no milestone id: fix it by hand")
+    new = free_id(p, new, prefix_of(old))
     why = live(p, m, force)
     if why:
         raise Refused(why)
@@ -182,16 +212,16 @@ def renumber(p, ref, new=None, reason=None, force=False):
     taken = [dst for _, dst in moves if os.path.lexists(dst)]
     if taken:
         raise Refused(f"{os.path.relpath(taken[0], p.root)} is in the way")
-    refs = naming(p.data, epic, old)
+    refs, homes = naming(p.data, epic, old), milestone_homes(p.data).get(old, [])
+    rekey_handoffs(p, old, new, epic, homes)
     for src, dst in moves:
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         os.rename(src, dst)
-    rekey_handoffs(p, old, new)
     for path, _ in refs:
         dig(p.data, path[:-1])[path[-1]] = new
     m["id"] = new
     repoint(p, p.data, moves)
-    moved = [os.path.relpath(src, p.root) for src, _ in moves]
+    moved = [[os.path.relpath(src, p.root), os.path.relpath(dst, p.root)] for src, dst in moves]
     p.event("renumbered", **{"from": old, "to": new, "epic": epic, "moved": moved}, **({"reason": reason} if reason else {}))
     return Renumbered(old, new, epic, moved)
 
@@ -207,7 +237,7 @@ def strip(data, path):
 
 
 def remove(p, ref, force=False):
-    """Take the milestone `ref` names out of the run; `force` strips the references to it. Returns those stripped.
+    """Take the milestone `ref` names out of the run; `force` strips the references to it. Returns Removed.
     Raises Refused and changes nothing when it may not."""
     epic, m = located(p, ref)
     why = live(p, m, force)
@@ -221,7 +251,7 @@ def remove(p, ref, force=False):
     milestones = next(e for e in p.epics() if str(e.get("id")) == epic)["milestones"]
     milestones[:] = [x for x in milestones if x is not m]
     p.event("removed", m["id"], epic=epic)
-    return [h for _, h in refs]
+    return Removed(m["id"], epic, [h for _, h in refs])
 
 
 def parsed(args, usage, most):
@@ -245,10 +275,9 @@ def cmd_renumber(p, args):
 def cmd_rm(p, args):
     """rm <ref> [--force]: REMOVED <id>@<epic>."""
     rest, force = parsed(args, "rm <milestone> [--force]", 1)
-    epic, m = located(p, rest[0])
     try:
-        remove(p, rest[0], force)
+        done = remove(p, rest[0], force)
     except Refused as e:
         sys.exit(f"podium: {e}")
     p.save()
-    print(f"REMOVED {m['id']}@{epic}")
+    print(f"REMOVED {done.id}@{done.epic}")

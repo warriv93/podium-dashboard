@@ -397,6 +397,28 @@ class Refs(Cli):
         self.run_at(self.run, {**TWO_M4, "active": {"epic": "us2", "milestone": "M4@us2"}})
         self.assertEqual(self.podium("--dir", self.run, "ready").stdout, "S1\n")
 
+    def test_a_handoff_recorded_before_the_id_was_held_twice_still_counts(self):
+        self.run_at(self.run, {**TWO_M4, "active": {"epic": "us2", "milestone": "M4@us2"}})
+        with open(os.path.join(self.run, "podium", "handoffs.json"), "w") as f:
+            json.dump({"M4/S1": {"at": "x"}}, f)
+        self.assertNotIn("S1", self.podium("--dir", self.run, "ready").stdout)
+
+    def test_a_bug_in_a_command_keeps_its_traceback(self):
+        with open(os.path.join(self.tmp, "ext.py"), "w") as f:
+            f.write("COMMANDS = {'boom': lambda p, args: {}['missing']}\n")
+        self.run_at(self.run, {**TWO_M4, "orchestrator": {"name": "n", "command": "/n", "extension": "../../ext.py"}})
+        self.assertIn("Traceback", self.podium("--dir", self.run, "boom", code=1).stderr)
+
+    def test_a_move_into_one_of_two_records_names_it_by_ref(self):
+        data = json.loads(json.dumps(TWO_M4))
+        data["epics"][0]["milestones"].append({"id": "M10", "status": "todo", "stories": []})
+        self.run_at(self.run, data)
+        self.podium("--dir", self.run, "move", "M10", "--to", "M4@us2")
+        self.assertEqual((self.state(self.run)["epics"][0]["milestones"][1]["movedTo"], self.us2()["includes"]),
+                         ("M4@us2", ["M10"]))
+        self.podium("--dir", self.run, "move", "M10", "--to", "M4@us1")
+        self.assertEqual(self.us2()["includes"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

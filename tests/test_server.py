@@ -1143,7 +1143,7 @@ class Refs(Server):
             self.assertEqual(list(json.load(f)), ["M4@us2/S1"])
         self.assertEqual(self.call("DELETE", "/handoff/M4@us2/S1"), (200, {"released": "M4@us2/S1"}))
 
-    def test_load_run_and_find_story_resolve_a_ref(self):
+    def test_load_run_and_story_of_resolve_a_ref(self):
         self.served()
         with open(os.path.join(self.pod, "podium.json")) as f:
             data = json.load(f)
@@ -1152,12 +1152,13 @@ class Refs(Server):
             json.dump(data, f)
         with unittest.mock.patch.dict(os.environ, {"PODIUM_ME": "ann"}):
             milestones, active = server.load_run(self.run_dir)
-            m, s = server.find_story(self.run_dir, "M4@us2/S1")
+            p = server.load_podium(self.run_dir)
+            m, s = server.story_of(p, "M4@us2/S1")
             self.assertEqual((m.get("owner"), s["id"]), ("bob", "S1"))
             self.assertEqual(active.get("owner"), "bob")
             self.assertEqual(len(milestones), 4)
-            self.assertEqual(server.find_story(self.run_dir, "M4/S1"), (None, None))
-            self.assertEqual(server.find_story(self.run_dir, "S1")[0].get("owner"), "bob")
+            self.assertEqual(server.story_of(p, "M4/S1"), (None, None))
+            self.assertEqual(server.story_of(p, "S1")[0].get("owner"), "bob")
 
 
 class Prompts(Server):

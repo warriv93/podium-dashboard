@@ -1571,13 +1571,14 @@ const storyIndex = (m) => dict((m.stories || []).map((s) => [s.id, s]));
 const isMerged = (s) => s.status === "done";
 const depsOf = (s) => (Array.isArray(s.deps) ? s.deps : []);
 const upstream = (s) => [...depsOf(s), ...(Array.isArray(s.overlapAfter) ? s.overlapAfter : [])];
-const isBuilding = (m) => !!m && m.status === "working" && (m.id === S.project.active?.milestone || m.phase === "build");
+const isActiveMs = (m) => [m.id, msRef(m)].includes(S.project.active?.milestone);
+const isBuilding = (m) => !!m && m.status === "working" && (isActiveMs(m) || m.phase === "build");
 const buildingMs = () => S.project.epics.flatMap((E) => E.milestones || []).filter(isBuilding);
 const msOf = (id) => msList().find((m) => msRef(m) === id) || msList().find((m) => m.id === id) || null;
 const openMs = () => msOf(S.open);
 const canExpand = (m) => !!m && !isResearch(m) && m.status !== "dropped";
 const hasBody = (m) => !!((m.stories || []).length || (m.artifacts || []).length);
-const msBuildAll = (m) => (S.project.buildAll !== undefined && m.id === S.project.active?.milestone ? !!S.project.buildAll : !!m.buildAll);
+const msBuildAll = (m) => (S.project.buildAll !== undefined && isActiveMs(m) ? !!S.project.buildAll : !!m.buildAll);
 const idPath = (id) => String(id).split("/").map(encodeURIComponent).join("/");
 const dotted = (id) => String(id).split("/").some((x) => x === "." || x === "..");
 const refuseDotted = (id) => (dotted(id) ? (toast(`${id} isn't an id this Podium can act on`), true) : false);
@@ -1944,7 +1945,7 @@ function fullMs(m, all) {
   const st = fullStatus(m, all), stories = m.stories || [];
   const merged = stories.filter(isMerged).length;
   const left = depsLeft(m, all);
-  const pick = (badge) => (S.open === m.id && canExpand(m) ? statusPick(m, badge) : badge);
+  const pick = (badge) => (S.open === msRef(m) && canExpand(m) ? statusPick(m, badge) : badge);
   let foot, plan = "";
   if (isResearch(m)) foot = st === "done" ? `<span class="badge done">Answered</span>` : `<span class="badge research">Research</span><span>${esc(m.asana?.assignee || "")}</span>`;
   else if (st === "moved") foot = movedPill(m, all) || `<span class="badge moved">Moved</span>`;
@@ -1957,16 +1958,16 @@ function fullMs(m, all) {
   else if (left.length) foot = pick(`<span class="badge waiting">Needs ${esc(waitIds(left))}</span>`);
   else foot = pick(`<span class="badge ${UNSTARTED.includes(st) ? st : "ready"}">${{ __proto__: null, draft: "Draft", later: "Later" }[st] || "Ready"}</span>`), plan = planBtns(m);
   const cls = `${st === "working" && msWaits(m) ? "waits" : esc(st)}${waitingOn(m).length ? " waitfor" : ""}`;
-  if (S.open === m.id && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaiting(m) && stories.length ? msPrPills(m) : foot + plan)}${msBody(m)}</div>`;
+  if (S.open === msRef(m) && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaiting(m) && stories.length ? msPrPills(m) : foot + plan)}${msBody(m)}</div>`;
   const map = storyIndex(m);
   const dotted = wavesOf(stories).flat().map((s) => [s, viewStatus(s, map, msRef(m))]);
   const shown = dotted.length > DOT_ROOM ? dotted.slice(0, DOT_ROOM - 2) : dotted, rest = dotted.slice(shown.length);
   const more = rest.length ? `<b class="fmore" title="${esc(`${rest.length} more: ${dotSummary(rest.map(([, st]) => dotWord(st)))}`)}">+${rest.length}</b>` : "";
   const dots = stories.length ? `<span class="fdots" role="img" aria-label="${esc(dotSummary(dotted.map(([, st]) => dotWord(st))))}">${shown.map(([s, st]) => `<i class="${esc(st)}" data-ms="${esc(m.id)}" data-story="${esc(s.id)}" title="${esc(`${s.id} · ${s.title} · ${dotWord(st)}`)}"></i>`).join("")}${more}</span>` : "";
   const expands = canExpand(m) && hasBody(m);
-  const go = expands ? `data-expand-ms="${esc(m.id)}"` : `data-open="${esc(m.id)}"`;
-  const title = expands ? `<button class="title" data-open="${esc(m.id)}">${esc(m.title)}</button>` : `<span class="title">${esc(m.title)}</span>`;
-  const sid = expands ? `<span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>` : `<span class="sid">${esc(m.id)}</span>`;
+  const go = expands ? `data-expand-ms="${esc(msRef(m))}"` : `data-open="${esc(msRef(m))}"`;
+  const title = expands ? `<button class="title" data-open="${esc(msRef(m))}">${esc(m.title)}</button>` : `<span class="title">${esc(m.title)}</span>`;
+  const sid = expands ? `<span class="sid" data-open="${esc(msRef(m))}">${esc(m.id)}</span>` : `<span class="sid">${esc(m.id)}</span>`;
   return `<div class="fms ${cls}${isResearch(m) ? " research" : ""}" ${go} data-id="${esc(m.id)}" tabindex="0"${expands ? ` aria-expanded="false"` : ""}><div class="ftop"><span class="fid"><span class="fidrow">${sid}${prioPill(m)}${infraTag(m)}</span>${ownerOrClaim(m)}</span><span class="ftools">${asanaBtn(m, true)}</span></div>${title}${msCardRepos(m)}<div class="foot">${foot}${waitPills(m)}${overlapPills(m)}</div>${includesLine(m)}${st === "done" ? cardCost(m) : ""}${dots}</div>`;
 }
 function cardCost(m) {
@@ -1986,7 +1987,7 @@ function onBackdrop(el) {
   if (S.open && el?.matches?.(BACKDROP) && !String(window.getSelection?.() ?? "")) collapse();
 }
 const COL = 320, COL_ACTIVE = 380, COL_OPEN = 560;
-const colOf = (E) => ((E.milestones || []).some((x) => x.id === S.open) && canExpand(openMs()) ? [COL_OPEN, 2] : E.id === S.project.active?.epic ? [COL_ACTIVE, 1.7] : [COL, 1]);
+const colOf = (E) => ((E.milestones || []).some((x) => msRef(x) === S.open) && canExpand(openMs()) ? [COL_OPEN, 2] : E.id === S.project.active?.epic ? [COL_ACTIVE, 1.7] : [COL, 1]);
 const PRIO = { __proto__: null, must: "Must", should: "Should" };
 const prioPill = (x) => (PRIO[x?.priority] ? `<span class="prio ${x.priority}" title="${PRIO[x.priority]} have"><b>★</b>${PRIO[x.priority]}</span>` : "");
 const PICKS = [["must", "★ Must"], ["should", "★ Should"], ["", "Nice to have"]];
@@ -2048,7 +2049,7 @@ function openHead(m, foot) {
     : msBuildAll(m) ? `<button class="btn ghost" data-act="stop" data-id="${esc(msRef(m))}">Stop after this wave</button>`
     : `<button class="btn" data-act="build-all" data-id="${esc(msRef(m))}">Build all</button>`;
   const stat = stories.length ? `<span class="ostat"><b>${merged}</b> of ${stories.length} merged${working.length ? ` · <span class="owork">Working on ${esc(working.join(", "))}</span>` : ""}</span>` : "";
-  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>${prioPick(msRef(m), m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(m.id)}" tabindex="0">${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
+  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(msRef(m))}">${esc(m.id)}</span>${prioPick(msRef(m), m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(msRef(m))}" tabindex="0">${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
 }
 function keeps(ms, story) {
   const n = needsTarget();
@@ -2101,10 +2102,10 @@ function treeEdges(m, foldedIds) {
   return out;
 }
 function msTree(m, map) {
-  const { rows, n, folded } = treeView(m), id = esc(m.id), merged = rows.slice(0, n).flatMap(([, w]) => w), total = (m.stories || []).length;
+  const { rows, n, folded } = treeView(m), id = esc(msRef(m)), merged = rows.slice(0, n).flatMap(([, w]) => w), total = (m.stories || []).length;
   if (!rows.length) return `<div class="mtree" data-ms="${id}"><div class="mfold"><span class="mfl">All ${total} ${total === 1 ? "story" : "stories"} finished</span><button class="ocollapse" data-hide-finished>Show</button></div></div>`;
   const wave = ([i, w]) => `<div class="mwave"><span class="mwl">Wave ${i + 1}${w.length > 1 ? ` · ${w.length} in parallel` : ""}</span><div class="mrow">${w.map((s) => storyCard(m, s, map)).join("")}</div></div>`;
-  const chip = (s) => `<span class="fchip${isSel(m.id, s.id) ? " sel" : ""}" data-open="${id}" data-story="${esc(s.id)}" tabindex="0"><b>${esc(s.id)}</b> ${esc(s.title)}</span>`;
+  const chip = (s) => `<span class="fchip${isSel(msRef(m), s.id) ? " sel" : ""}" data-open="${id}" data-story="${esc(s.id)}" tabindex="0"><b>${esc(s.id)}</b> ${esc(s.title)}</span>`;
   const fold = !n ? "" : folded
     ? `<div class="mfold"><div class="mfh"><span class="mfl"><b>${n > 1 ? `Waves 1–${n}` : "Wave 1"}</b> · ${merged.length} merged</span><button class="ocollapse" data-unfold="${id}" aria-expanded="false">Show ▸</button></div><span class="fchips">${merged.map(chip).join("")}</span></div>`
     : `<div class="mrefold"><button class="ocollapse" data-unfold="${id}" aria-expanded="true">Fold merged waves ▴</button></div>`;
@@ -2120,7 +2121,7 @@ function toggleFold(id) {
 function msBody(m) {
   const stories = m.stories || [], arts = m.artifacts || [];
   if (stories.length) return msTree(m, storyIndex(m));
-  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(m.id)}" data-story="A${i + 1}" tabindex="0"><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
+  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(msRef(m))}" data-story="A${i + 1}" tabindex="0"><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
 }
 function storyBadge(m, s, st, map) {
   const wait = esc(depsOf(s).filter((d) => map[d]?.status !== "done").join(", "));
@@ -2139,7 +2140,7 @@ function storyCard(m, s, map) {
   const st = viewStatus(s, map, msRef(m)), sk = key(msRef(m), s.id);
   const assign = st === "ready" && isBuilding(m) && orch() ? `<button class="btn" data-act="assign" data-id="${esc(sk)}" title="Assign subagent">Assign</button>` : "";
   const act = st === "elsewhere" ? releaseBtn(sk) : ["working", "approval", "failed"].includes(st) ? agentLink(s) : "";
-  return `<div class="node compact ${esc(st)}${isSel(m.id, s.id) ? " sel" : ""}" data-open="${esc(m.id)}" data-story="${esc(s.id)}" tabindex="0"><div class="top"><span class="sid">${esc(s.id)}</span></div><span class="title">${esc(s.title)}</span><div class="foot">${assign || storyBadge(m, s, st, map)}${act}</div></div>`;
+  return `<div class="node compact ${esc(st)}${isSel(msRef(m), s.id) ? " sel" : ""}" data-open="${esc(msRef(m))}" data-story="${esc(s.id)}" tabindex="0"><div class="top"><span class="sid">${esc(s.id)}</span></div><span class="title">${esc(s.title)}</span><div class="foot">${assign || storyBadge(m, s, st, map)}${act}</div></div>`;
 }
 function renderFull() {
   const P = S.project, open = S.epic;
@@ -3118,9 +3119,9 @@ const refocus = (selector) => document.querySelector(selector)?.focus();
 function expand(id) {
   const m = msOf(id);
   if (!m) return;
-  if (!canExpand(m)) return openSheet({ ms: m.id });
+  if (!canExpand(m)) return openSheet({ ms: msRef(m) });
   const focused = focusInMap();
-  S.open = m.id;
+  S.open = msRef(m);
   render();
   if (focused) refocus(`#map .fms.open[data-id="${CSS.escape(m.id)}"] .otitle`);
 }
@@ -3176,7 +3177,7 @@ const selName = (sel) => (sel.gates ? "flaky gates" : sel.quest ? "quest" : sel.
 async function openSheet(sel) {
   const r = resolveSel(sel);
   if (!r) return toast(`This run has no ${selName(sel)}`);
-  if (r.m && r.kind !== "ms" && canExpand(r.m)) S.open = r.m.id;
+  if (r.m && r.kind !== "ms" && canExpand(r.m)) S.open = msRef(r.m);
   S.sel = sel; S.doc = null; S.back = []; S.full = false;
   $("sheet").classList.add("on"); $("scrim").classList.add("on");
   $("sheet").setAttribute("aria-hidden", "false");
