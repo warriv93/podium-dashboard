@@ -29,33 +29,39 @@ def listed(obj, key):
     return found if isinstance(found, list) else []
 
 
-def references(data, mid):
-    """[(path, holder)]: each place in a podium.json's data naming milestone `mid`, as `<mid>` or `<mid>@<epic>`.
-    `path` is the keys from the top down to it; `holder` the record holding it: `active`, `people.<name>`, a
-    milestone's ref or a decision's id."""
-    names = lambda value: isinstance(value, str) and split_ref(value)[0] == mid
+def mentions(data):
+    """[(path, holder, field, value)]: each place in a podium.json's data holding a milestone ref, as `<id>` or
+    `<id>@<epic>`. `path` is the keys from the top down to it; `holder` the record holding it: `active`,
+    `people.<name>`, a milestone's ref or a decision's id; `field` the key naming what it is."""
+    named = lambda value: isinstance(value, str)
     found = []
-    if isinstance(data.get("active"), dict) and names(data["active"].get("milestone")):
-        found.append((("active", "milestone"), "active"))
+    if isinstance(data.get("active"), dict) and named(data["active"].get("milestone")):
+        found.append((("active", "milestone"), "active", "active", data["active"]["milestone"]))
     people = data.get("people") if isinstance(data.get("people"), dict) else {}
     for name, person in people.items():
         active = person.get("active") if isinstance(person, dict) else None
-        if isinstance(active, dict) and names(active.get("milestone")):
-            found.append((("people", name, "active", "milestone"), f"people.{name}"))
+        if isinstance(active, dict) and named(active.get("milestone")):
+            found.append((("people", name, "active", "milestone"), f"people.{name}", "active", active["milestone"]))
     for i, e in enumerate(listed(data, "epics")):
         for j, m in enumerate(listed(e, "milestones")):
             if not isinstance(m, dict):
                 continue
             at, holder = ("epics", i, "milestones", j), ref_of(data, m)
-            found += [((*at, "deps", k), holder) for k, x in enumerate(listed(m, "deps")) if names(x)]
-            found += [((*at, "waitsFor", k, "milestone"), holder) for k, w in enumerate(listed(m, "waitsFor"))
-                      if isinstance(w, dict) and names(w.get("milestone"))]
-            if names(m.get("movedTo")):
-                found.append(((*at, "movedTo"), holder))
-            found += [((*at, "includes", k), holder) for k, x in enumerate(listed(m, "includes")) if names(x)]
+            found += [((*at, "deps", k), holder, "deps", x) for k, x in enumerate(listed(m, "deps")) if named(x)]
+            found += [((*at, "waitsFor", k, "milestone"), holder, "waitsFor", w["milestone"])
+                      for k, w in enumerate(listed(m, "waitsFor")) if isinstance(w, dict) and named(w.get("milestone"))]
+            if named(m.get("movedTo")):
+                found.append(((*at, "movedTo"), holder, "movedTo", m["movedTo"]))
+            found += [((*at, "includes", k), holder, "includes", x) for k, x in enumerate(listed(m, "includes")) if named(x)]
     for i, d in enumerate(listed(data, "decisions")):
-        found += [(("decisions", i, "affects", k), str(d.get("id"))) for k, x in enumerate(listed(d, "affects")) if names(x)]
+        found += [(("decisions", i, "affects", k), str(d.get("id")), "affects", x)
+                  for k, x in enumerate(listed(d, "affects")) if named(x)]
     return found
+
+
+def references(data, mid):
+    """[(path, holder)]: each place in a podium.json's data naming milestone `mid`."""
+    return [(path, holder) for path, holder, _, value in mentions(data) if split_ref(value)[0] == mid]
 
 
 def live(p, m, force=False):
