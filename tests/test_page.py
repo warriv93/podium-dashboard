@@ -11,6 +11,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from html import escape
 from html.parser import HTMLParser
+from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "podium_dashboard", "podium.html")
@@ -329,6 +330,46 @@ def run_harness(files, addCleanup):
         f.write(HARNESS.replace("/*PAGE*/", script))
     return subprocess.run(["node", os.path.join(tmp, "harness.js"), os.path.join(tmp, "files.json")],
                           capture_output=True, text=True, cwd=tmp, timeout=60)
+
+
+def two_milestones_holding(ms_id, building, build_all=False):
+    """A run where `ms_id` is held by the first epic's milestone and by `Second` in epic us2, which is `building` or not."""
+    shared = {"id": ms_id, "status": "todo", "stories": [{"id": "S1", "title": "one", "status": "todo"}]}
+    second = {**shared, "title": "Second", "stories": [{"id": "S1", "title": "one", "status": "todo"}, {"id": "S2", "title": "two", "status": "todo"}]}
+    if building:
+        second.update(status="working", phase="build", buildAll=build_all)
+    else:
+        second.update(owner="bo", waitsFor=[{"milestone": "M7", "reason": "needs it"}], asana={"url": "https://app.asana.com/0/1/2", "completed": True},
+                      repos={"core": {"pr": {"number": 7, "state": "draft", "url": "https://github.com/x/y/pull/7"}}})
+    return {"project": {"title": "T"}, "orchestrator": {"name": "o", "command": "/o"}, "active": {"epic": "e1", "milestone": "M7"},
+            "epics": [{"id": "e1", "title": "E1", "milestones": [{**shared, "title": "First"},
+                                                                  {"id": "M7", "title": "Seven", "status": "todo", "stories": []}]},
+                      {"id": "us2", "title": "US2", "milestones": [second]}]}
+
+
+CLICK_EVERY_CONTROL = r"""(async () => {
+  const calls = [];
+  globalThis.fetch = async (p, o) => (calls.push(String(p)), { ok: true, status: o?.method === "POST" && String(p).startsWith("/handoff/") ? 409 : 200, headers: { get: () => "text/plain" }, json: async () => ({ reviewed: { type: "reviewed", by: "ann" } }), text: async () => "t" });
+  globalThis.navigator = { clipboard: { writeText: async () => {} } };
+  poll = () => {};
+  const CONTROL = /<(?:button|span|div|a|input)\b[^>]*\bdata-(?:act|give|state-of|prio-of|looked|asana-done|copy|release)=[^>]*>/g;
+  const click = (tag) => {
+    const dataset = {};
+    for (const [, k, v] of tag.matchAll(/ data-([a-z-]+)="([^"]*)"/g)) dataset[k.replace(/-(.)/g, (_, c) => c.toUpperCase())] = v.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const target = { dataset, disabled: / disabled\b/.test(tag), closest: (sel) => (sel.split(",").some((part) => { const m = /^\[data-([a-z-]+)\]$/.exec(part.trim()); return m && m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()) in dataset; }) ? target : null) };
+    LISTENERS.click.forEach((f) => f({ target, stopPropagation() {} }));
+  };
+  const second = () => $("map").innerHTML.split('<div class="fms ').filter((c) => c.includes("Second")).join("");
+  S.prioPick = S.statePick = S.ownerMenu = "REF";
+  S.project.people = { ann: {}, bo: {} };
+  S.open = "ID";
+  render();
+  const shown = [second(), $("banner").innerHTML];
+  for (const sel of [{ ms: "REF" }, { ms: "REF", story: "S1" }, { ms: "REF", story: "S2" }]) { await openSheet(sel); shown.push($("sheet-head").innerHTML, $("sheet-body").innerHTML); }
+  const tags = shown.flatMap((h) => h.match(CONTROL) || []);
+  for (const tag of tags) { click(tag); await new Promise((r) => setImmediate(r)); }
+  return { calls, tags: tags.length };
+})()"""
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node to run the page's script")
@@ -2282,6 +2323,33 @@ class HostileRun(unittest.TestCase):
                         ' return [calls, closed]; })()')
         self.assertEqual(self.probe(), [[["/owner/M3?to=cy", "POST"], ["/owner/M3?to=", "POST"]], None])
 
+    def clicked(self, run, handoffs=None, ref="M4@us2"):
+        self.maps(run, probe=CLICK_EVERY_CONTROL.replace("REF", ref).replace("ID", ref.split("@")[0]), **({"podium/handoffs.json": json.dumps(handoffs)} if handoffs else {}))
+        return [unquote(c) for c in self.probe()["calls"] if not c.endswith(".progress")]
+
+    def test_every_request_a_card_makes_for_one_of_two_milestones_with_an_id_names_that_milestone(self):
+        for building, build_all in ((False, False), (True, False), (True, True)):
+            with self.subTest(building=building, build_all=build_all):
+                calls = self.clicked(two_milestones_holding("M4", building, build_all), {"M4@us2/S2": {"at": "x"}} if building else None)
+                self.assertTrue(calls)
+                self.assertEqual([c for c in calls if "M4" in c and "M4@us2" not in c], [])
+                kinds = {c.split("/")[1].split("?")[0] for c in calls}
+                expected = {"priority", "owner", "status", "reviewed", "asana-done", "plan", "proceed"} if not building \
+                    else {"stop" if build_all else "build-all", "assign", "handoff", "prompt"}
+                self.assertLessEqual(expected, kinds)
+                for kind in expected:
+                    self.assertTrue(any(c.split("/")[1].split("?")[0] == kind and "M4@us2" in c for c in calls), kind)
+
+    def test_every_request_a_card_makes_for_an_id_held_once_is_as_it_was(self):
+        for building in (False, True):
+            with self.subTest(building=building):
+                run = two_milestones_holding("M4", building)
+                run["epics"][1]["milestones"][0]["id"] = "M5"
+                calls = self.clicked(run, {"M5/S2": {"at": "x"}} if building else None, "M5")
+                self.assertTrue(calls)
+                self.assertEqual([c for c in calls if "@" in c], [])
+                self.assertTrue(any("M5" in c for c in calls))
+
     def test_the_side_panels_owner_opens_its_own_menu_with_unassign_and_the_card_keeps_its_closed(self):
         self.maps(probe=f'({self.OWNED}, openSheet({{ ms: "M3" }}), setOwnerMenu("sheet:M3"), renderSheet(),'
                         ' [document.getElementById("sheet-head").innerHTML, $("map").innerHTML])')
@@ -3231,7 +3299,7 @@ class HostileRun(unittest.TestCase):
                 " globalThis.fetch = async (p, o) => (sent.push(String(p)), real(p, o));"
                 " for (const id of ['../restart', 'M1/../../pull', './M1', '..']) {"
                 "  await act('plan', id); await release(id); await copyPrompt('plan', id); await copyPrompt('assign', id);"
-                "  await settle('confirm', id); await asanaDone('skip', id); await markLooked({ ms: id, number: 1 }); await linkAsana(id); }"
+                "  await settle('confirm', id); await asanaDone('skip', id); await markLooked({ ms: id, ref: id, number: 1 }); await linkAsana(id); }"
                 " const bad = sent.slice(); sent.length = 0;"
                 " await act('plan', 'M1'); await release('M1/S1');"
                 " return { bad, good: sent, toast: $('toast').textContent }; })()")

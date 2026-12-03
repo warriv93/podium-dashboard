@@ -26,6 +26,9 @@ but for /info's `lan`, the LAN URL without the key, which the page and the orche
 A story in a path is `<story>`, of the active milestone, or `<milestone>/<story>`, of any: two milestones can build
 at once.
 
+A `<milestone>` in a path is its ref: the id, or `<id>@<epic>` while another milestone holds that id. A bare id held
+twice answers 409 with the AMBIGUOUS line from routes that name a milestone, 404 from those that queue a request.
+
 GET /prompt/<plan|assign>/<id> returns the prompt the orchestrator would act on, for the user to run in a session of
 their own: the extension's prompt(p, kind, id), with `<id>` a milestone for plan and `<milestone>/<story>` for
 assign. A plan prompt the extension doesn't give is `<orchestrator.command> <milestone>`. Without an extension
@@ -132,9 +135,11 @@ from podium_dashboard.commands import STATES, Building, Finished, give_milestone
 from podium_dashboard.files import EMPTY_WHEN_MISSING, MACHINE_FILES, SHARED_FILES, git_argv, progress_files, write_atomic
 from podium_dashboard.human import availability, human_hours, human_state, next_change, set_toggle, write_toggle
 from podium_dashboard.plugins import paseo
-from podium_dashboard.state import ACT_ON, ID, NOW, Podium, checkout_path, find_run, http, podium_dir, watcher_running
+from podium_dashboard.state import (ACT_ON, ID, NOW, Ambiguous, NotFound, Podium, checkout_path, find_milestone, find_run, http,
+                                    podium_dir, ref_of, watcher_running)
 
 STORY_ID = ID
+REF_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}(@[A-Za-z0-9_-]{1,32})?$")
 SETTLE = {"confirm", "reverse"}
 MILESTONE_ACTIONS = {"plan", "build-all", "stop", "claim", "proceed"}
 RUN_ACTIONS = {"share", "report", "report-publish", "report-comments"}
@@ -189,17 +194,30 @@ def load_run(root):
     p = load_podium(root)
     if not p:
         return [], None
-    milestones, active_id = p.milestones(), p.active().get("milestone")
-    return milestones, next((m for m in milestones if m.get("id") == active_id), None)
+    return p.milestones(), active_milestone(p)
+
+
+def active_milestone(p):
+    try:
+        return find_milestone(p.data, p.active().get("milestone"))
+    except (NotFound, Ambiguous):
+        return None
+
+
+def story_of(p, ident):
+    """(milestone, story) for `<story>` of the active milestone or `<milestone ref>/<story>`, else (None, None)."""
+    ref, _, sid = (ident or "").rpartition("/")
+    try:
+        m = find_milestone(p.data, ref) if ref else active_milestone(p)
+    except (NotFound, Ambiguous):
+        return None, None
+    s = next((x for x in (m or {}).get("stories", []) if x.get("id") == sid), None)
+    return (m, s) if s else (None, None)
 
 
 def find_story(root, ident):
-    """(milestone, story) for `<story>` of the active milestone or `<milestone>/<story>`, else (None, None)."""
-    milestones, active = load_run(root)
-    mid, _, sid = (ident or "").rpartition("/")
-    m = next((x for x in milestones if x.get("id") == mid), None) if mid else active
-    s = next((x for x in (m or {}).get("stories", []) if x.get("id") == sid), None)
-    return (m, s) if s else (None, None)
+    p = load_podium(root)
+    return story_of(p, ident) if p else (None, None)
 
 
 PAGE = os.path.join(PACKAGE, "podium.html")
@@ -790,9 +808,10 @@ def make_handler(root):
             if action == "asana-done":
                 return self.asana_done(parts[1] if len(parts) > 1 else "", parse_qs(url.query).get("choice", [""])[0])
             story = "/".join(parts[1:]) or None
-            if action in ("build-all", "stop") and not story:
-                story = (load_run(root)[1] or {}).get("id")
             p = load_podium(root)
+            if action in ("build-all", "stop") and not story and p:
+                active = active_milestone(p)
+                story = active and ref_of(p.data, active)
             if not p or action not in extension.actions(extension.load(p)[0]) or (not story and action not in RUN_ACTIONS):
                 return self.reply(404, {"error": "unknown action"})
             if action in RUN_ACTIONS:
@@ -803,7 +822,7 @@ def make_handler(root):
                 story = ",".join(i for i in self.known_ids(p, action) if i not in answered)
                 if not story:
                     return self.reply(404, {"error": f"nothing to {action}"})
-            elif not all(STORY_ID.match(x) for x in story.split("/")) or story not in self.known_ids(p, action):
+            elif not all(REF_ID.match(x) for x in story.split("/")) or story not in self.known_ids(p, action):
                 return self.reply(404, {"error": "unknown id"})
             line = {"action": action, "story": story, "at": NOW()}
             if action == "report":
@@ -915,11 +934,24 @@ def make_handler(root):
                 return self.handoff(self.path[len("/handoff/"):], take=False)
             self.reply(404, {"error": "unknown action"})
 
+        def milestone_of(self, p, ref):
+            """The milestone `ref` names, or None with the error answered: 404 for none, 409 for several."""
+            try:
+                if not p:
+                    raise NotFound(ref)
+                return find_milestone(p.data, ref)
+            except NotFound:
+                self.reply(404, {"error": "unknown milestone"})
+            except Ambiguous as e:
+                self.reply(409, {"error": str(e)})
+            return None
+
         def handoff(self, ident, take):
-            m, story = find_story(root, urllib.parse.unquote(ident))
+            p = load_podium(root)
+            m, story = story_of(p, urllib.parse.unquote(ident)) if p else (None, None)
             if not story or (take and story.get("status") != "todo"):
                 return self.reply(404, {"error": "no story to hand off" if take else "unknown id"})
-            path, key = os.path.join(podium_dir(root), "handoffs.json"), f"{m['id']}/{story['id']}"
+            path, key = os.path.join(podium_dir(root), "handoffs.json"), f"{ref_of(p.data, m)}/{story['id']}"
             text = None
             if take:
                 text = self.ask("handoff", key)
@@ -962,15 +994,18 @@ def make_handler(root):
         def prompt(self, kind, id_):
             if kind == "plan":
                 p = load_podium(root)
-                if not p or id_ not in {m.get("id") for m in p.milestones()}:
-                    return self.reply(404, {"error": "unknown id"})
+                m = self.milestone_of(p, id_)
+                if not m:
+                    return
+                ref = ref_of(p.data, m)
                 command = orchestrator_of(p.data)["command"]
-                text = self.ask("plan", id_, f"{command} {id_}" if command else None)
+                text = self.ask("plan", ref, f"{command} {ref}" if command else None)
             elif kind == "assign":
-                m, story = find_story(root, id_)
+                p = load_podium(root)
+                m, story = story_of(p, id_) if p else (None, None)
                 if not story:
                     return self.reply(404, {"error": "unknown id"})
-                text = self.ask("assign", f"{m['id']}/{story['id']}")
+                text = self.ask("assign", f"{ref_of(p.data, m)}/{story['id']}")
             else:
                 return self.reply(404, {"error": "unknown id"})
             if isinstance(text, str):
@@ -999,9 +1034,10 @@ def make_handler(root):
         def asana_done(self, mid, choice):
             """POST /asana-done/<milestone>?choice=<drop|keep>: the user's answer for a milestone
             completed in Asana but not landed here (skip building it, or keep it)."""
-            milestones, _ = load_run(root)
-            if choice not in ("drop", "keep") or mid not in {m.get("id") for m in milestones}:
+            if choice not in ("drop", "keep"):
                 return self.reply(404, {"error": "unknown milestone or choice"})
+            if not self.milestone_of(load_podium(root), mid):
+                return
             self.queue({"action": "asana-done", "story": mid, "note": choice, "at": NOW()})
 
         def reviewed(self, mid, query):
@@ -1010,12 +1046,14 @@ def make_handler(root):
             it needs no watcher here."""
             repo, number = query.get("repo", [""])[0], query.get("number", [""])[0]
             p = load_podium(root)
-            m = next((x for x in p.milestones() if x.get("id") == mid), None) if p else None
+            m = self.milestone_of(p, mid)
+            if not m:
+                return
             pr = m and ((m.get("repos") or {}).get(repo) or {}).get("pr") if repo else m and m.get("pr")
             if not isinstance(pr, dict) or str(pr.get("number")) != number:
                 return self.reply(404, {"error": "unknown milestone or PR"})
             fields = {k: v for k, v in (("repo", repo), ("state", pr.get("state")), ("owner", m.get("owner"))) if v}
-            p.event("reviewed", mid, number=pr.get("number"), **fields)
+            p.event("reviewed", m["id"], number=pr.get("number"), **fields)
             threading.Thread(target=sync.autosave, args=(p,), daemon=True).start()
             self.reply(202, {"reviewed": p.new_events[-1]})
 
@@ -1026,10 +1064,14 @@ def make_handler(root):
                 return self.reply(400, {"error": "level is must, should or nice"})
             p = load_podium(root)
             epic = target[len("epic/"):] if target.startswith("epic/") else None
-            pool = (p.epics() if epic is not None else p.milestones()) if p else []
-            x = next((x for x in pool if x.get("id") == (target if epic is None else epic)), None)
-            if not x:
-                return self.reply(404, {"error": "unknown epic" if epic is not None else "unknown milestone"})
+            if epic is None:
+                x = self.milestone_of(p, target)
+                if not x:
+                    return
+            else:
+                x = next((x for x in (p.epics() if p else []) if x.get("id") == epic), None)
+                if not x:
+                    return self.reply(404, {"error": "unknown epic"})
             if level == "nice":
                 x.pop("priority", None)
             else:
@@ -1044,8 +1086,8 @@ def make_handler(root):
             if to not in STATES:
                 return self.reply(400, {"error": "to is open, later or closed"})
             p = load_podium(root)
-            if not p or not any(m.get("id") == mid for m in p.milestones()):
-                return self.reply(404, {"error": "unknown milestone"})
+            if not self.milestone_of(p, mid):
+                return
             try:
                 status = set_milestone_state(p, mid, to)
             except (Building, Finished) as e:
@@ -1058,8 +1100,8 @@ def make_handler(root):
             p = load_podium(root)
             if to is None:
                 return self.reply(400, {"error": "to is a person, or empty for nobody"})
-            if not p or not any(m.get("id") == mid for m in p.milestones()):
-                return self.reply(404, {"error": "unknown milestone"})
+            if not self.milestone_of(p, mid):
+                return
             people = p.data.get("people") if isinstance(p.data.get("people"), dict) else {}
             if to and to not in people and to != p.me:
                 return self.reply(400, {"error": f"{to} is not in this run's people"})
@@ -1090,20 +1132,20 @@ def make_handler(root):
             return {e.get("id") for e in p.epics()} if p else set()
 
         def known_ids(self, p, action):
-            """plan, build-all, stop, claim and proceed → milestone ids; assign → story ids of the active milestone, and
-            <milestone>/<story> of every milestone; confirm and reverse → the numbers of the open assumptions, in
+            """plan, build-all, stop, claim and proceed → milestone refs; assign → story ids of the active milestone, and
+            <milestone ref>/<story> of every milestone; confirm and reverse → the numbers of the open assumptions, in
             order; domain-story → epic and milestone ids; an extension's action → any of these but the numbers."""
             if action in SETTLE:
                 return [i for i, a in p.numbered_assumptions() if isinstance(a, dict) and a.get("status") == "open"]
-            milestones = {m.get("id") for m in p.milestones()}
+            milestones = {ref_of(p.data, m) for m in p.milestones()}
             epics = {e.get("id") for e in p.epics()}
             if action == "domain-story":
                 return epics | milestones
             if action in MILESTONE_ACTIONS:
                 return milestones
-            active = next((m for m in p.milestones() if m.get("id") == p.active().get("milestone")), None)
+            active = active_milestone(p)
             stories = ({s.get("id") for s in (active or {}).get("stories", [])}
-                       | {f"{m.get('id')}/{s.get('id')}" for m in p.milestones() for s in m.get("stories", [])})
+                       | {f"{ref_of(p.data, m)}/{s.get('id')}" for m in p.milestones() for s in m.get("stories", [])})
             return stories if action == "assign" else stories | milestones | epics
 
         def empty(self, body):

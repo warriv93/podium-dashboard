@@ -1459,7 +1459,13 @@ function loadProject() {
   readParkedAsLater(S.project);
   if (S.open && !canExpand(openMs())) S.open = null;
 }
-const epicOfMs = (ms) => S.project.epics.find((E) => (E.milestones || []).some((m) => m.id === ms))?.id;
+const epicOfMs = (ms) => S.project.epics.find((E) => (E.milestones || []).some((m) => msRef(m) === ms))?.id
+  ?? S.project.epics.find((E) => (E.milestones || []).some((m) => m.id === ms))?.id;
+function msRef(m) {
+  const holders = S.project.epics.filter((E) => (E.milestones || []).some((x) => x.id === m.id));
+  const home = S.project.epics.find((E) => (E.milestones || []).includes(m));
+  return holders.length > 1 && home ? `${m.id}@${home.id}` : m.id;
+}
 async function poll() {
   lastPoll = Date.now();
   try {
@@ -1492,7 +1498,7 @@ async function poll() {
       }
     } catch { /* no requests yet */ }
     for (const bm of buildingMs()) {
-      const live = (bm.stories || []).filter((s) => ["working", "approval"].includes(s.status) || S.handoffs[key(bm.id, s.id)] || isSel(bm.id, s.id));
+      const live = (bm.stories || []).filter((s) => ["working", "approval"].includes(s.status) || S.handoffs[key(msRef(bm), s.id)] || isSel(bm.id, s.id));
       for (const s of live) {
         try {
           const p = await source.read(progressPath(bm.id, s.id));
@@ -1567,7 +1573,7 @@ const depsOf = (s) => (Array.isArray(s.deps) ? s.deps : []);
 const upstream = (s) => [...depsOf(s), ...(Array.isArray(s.overlapAfter) ? s.overlapAfter : [])];
 const isBuilding = (m) => !!m && m.status === "working" && (m.id === S.project.active?.milestone || m.phase === "build");
 const buildingMs = () => S.project.epics.flatMap((E) => E.milestones || []).filter(isBuilding);
-const msOf = (id) => msList().find((m) => m.id === id) || null;
+const msOf = (id) => msList().find((m) => msRef(m) === id) || msList().find((m) => m.id === id) || null;
 const openMs = () => msOf(S.open);
 const canExpand = (m) => !!m && !isResearch(m) && m.status !== "dropped";
 const hasBody = (m) => !!((m.stories || []).length || (m.artifacts || []).length);
@@ -1642,15 +1648,15 @@ const ownerChip = (m, chip = ownerDot) => (m?.owner ? chip(m.owner, isMe(m.owner
 const mineOrNobody = (ms) => !sharedRun(S.project) || !msOf(ms)?.owner || isMe(msOf(ms).owner);
 const myAssumptions = () => (S.project?.assumptions || []).filter((a) => mineOrNobody(a.milestone));
 const shared = () => !!S.project && (!!S.project.people && typeof S.project.people === "object" || S.project.epics.some((E) => (E.milestones || []).some((m) => m.owner)));
-const claimBtn = (m, where = "") => (canAct() && shared() && !m.owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Claim it, or give it to a colleague">Claim</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>` : "");
+const claimBtn = (m, where = "") => (canAct() && shared() && !m.owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}" title="Claim it, or give it to a colleague">Claim</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>` : "");
 const runPeople = () => [...new Set([...Object.keys(S.project?.people || {}), S.info?.me].filter(Boolean))].sort();
 const stillBuilding = (m) => (m.stories || []).some((s) => ["working", "approval"].includes(s.status));
 function ownerMenu(m) {
   const busy = stillBuilding(m), owner = m.owner || "";
-  const row = (who, label) => `<button role="menuitemradio" aria-checked="${owner === who}" data-give="${esc(m.id)}" data-to="${esc(who)}"${busy ? " disabled" : ""}>${who ? ownerDot(who, who) : `<span class="owner dot none">–</span>`}<span>${esc(label)}</span>${owner === who ? `<b class="tick">✓</b>` : ""}</button>`;
+  const row = (who, label) => `<button role="menuitemradio" aria-checked="${owner === who}" data-give="${esc(msRef(m))}" data-to="${esc(who)}"${busy ? " disabled" : ""}>${who ? ownerDot(who, who) : `<span class="owner dot none">–</span>`}<span>${esc(label)}</span>${owner === who ? `<b class="tick">✓</b>` : ""}</button>`;
   return `<div class="owner-menu" role="menu" aria-label="Owner of ${esc(m.id)}">${busy ? `<div class="owner-note">${esc(m.id)} is building: stop it first</div>` : ""}${[...new Set([...runPeople(), owner].filter(Boolean))].sort().map((who) => row(who, isMe(who) ? `${who} (you)` : who)).join("")}${owner ? row("", "Unassign") : ""}</div>`;
 }
-const ownerMenuBtn = (m, chip, where = "") => !canAct() ? chip : `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Change who owns ${esc(m.id)}, or unassign it">${chip}</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>`;
+const ownerMenuBtn = (m, chip, where = "") => !canAct() ? chip : `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}" title="Change who owns ${esc(m.id)}, or unassign it">${chip}</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>`;
 const ownerOrClaim = (m, chip) => ((c) => (c ? ownerMenuBtn(m, c) : claimBtn(m)))(ownerChip(m, chip));
 function setOwnerMenu(id) { S.ownerMenu = id; render(); }
 async function setRunsMenu(open) {
@@ -1933,7 +1939,7 @@ function decisionStrip(E, decs, all) {
   const toggle = shut.length ? ` · <button class="dclosed" data-decisions-closed="${esc(E.id)}" aria-expanded="${!!showShut}">${shut.length} closed</button>` : "";
   return `<div class="fdecs"><span class="dhead">Decisions · ${open.length} open${toggle}</span>${cards}${showShut ? shut.map(closedDecisionRow).join("") : ""}</div>`;
 }
-const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(m.id)}">Plan</button></span>` : "");
+const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(msRef(m))}">Plan</button></span>` : "");
 function fullMs(m, all) {
   const st = fullStatus(m, all), stories = m.stories || [];
   const merged = stories.filter(isMerged).length;
@@ -1953,7 +1959,7 @@ function fullMs(m, all) {
   const cls = `${st === "working" && msWaits(m) ? "waits" : esc(st)}${waitingOn(m).length ? " waitfor" : ""}`;
   if (S.open === m.id && canExpand(m)) return `<div class="fms open ${cls}" data-id="${esc(m.id)}">${openHead(m, st === "working" && !msWaiting(m) && stories.length ? msPrPills(m) : foot + plan)}${msBody(m)}</div>`;
   const map = storyIndex(m);
-  const dotted = wavesOf(stories).flat().map((s) => [s, viewStatus(s, map, m.id)]);
+  const dotted = wavesOf(stories).flat().map((s) => [s, viewStatus(s, map, msRef(m))]);
   const shown = dotted.length > DOT_ROOM ? dotted.slice(0, DOT_ROOM - 2) : dotted, rest = dotted.slice(shown.length);
   const more = rest.length ? `<b class="fmore" title="${esc(`${rest.length} more: ${dotSummary(rest.map(([, st]) => dotWord(st)))}`)}">+${rest.length}</b>` : "";
   const dots = stories.length ? `<span class="fdots" role="img" aria-label="${esc(dotSummary(dotted.map(([, st]) => dotWord(st))))}">${shown.map(([s, st]) => `<i class="${esc(st)}" data-ms="${esc(m.id)}" data-story="${esc(s.id)}" title="${esc(`${s.id} · ${s.title} · ${dotWord(st)}`)}"></i>`).join("")}${more}</span>` : "";
@@ -1991,12 +1997,12 @@ const stateOf = (m) => (PAUSED.includes(m.status) ? "later" : m.status === "drop
 const canSetState = (m) => !!m && !isResearch(m) && !["working", "done", "moved"].includes(m.status);
 function statusPick(m, badge) {
   if (!canAct() || !canSetState(m)) return badge;
-  const now = stateOf(m), open = S.statePick === m.id;
+  const now = stateOf(m), ref = msRef(m), open = S.statePick === ref;
   const item = ([to, cls, label, why]) => (to
-    ? `<button role="menuitemradio" aria-checked="${now === to}" data-state-to="${to}" data-state-of="${esc(m.id)}"><span class="badge ${cls}">${label}</span>${now === to ? `<b class="tick">✓</b>` : to === "open" ? "<small>reopens it</small>" : ""}</button>`
+    ? `<button role="menuitemradio" aria-checked="${now === to}" data-state-to="${to}" data-state-of="${esc(ref)}"><span class="badge ${cls}">${label}</span>${now === to ? `<b class="tick">✓</b>` : to === "open" ? "<small>reopens it</small>" : ""}</button>`
     : `<button class="derived" disabled><span class="badge ${cls}">${label}</span><small>${why}</small></button>`);
   const menu = `<div class="prio-pick-menu state-menu" role="menu" aria-label="Status of ${esc(m.id)}"><span class="mhead">Status</span>${STATUS_ITEMS.map(item).join("")}<p class="foot-note">${STATUS_NOTE}</p></div>`;
-  return `<span class="state-wrap"><button class="state-pick" data-state-pick="${esc(m.id)}" aria-haspopup="menu" aria-expanded="${open}" title="Change the status">${badge}</button>${open ? menu : ""}</span>`;
+  return `<span class="state-wrap"><button class="state-pick" data-state-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}" title="Change the status">${badge}</button>${open ? menu : ""}</span>`;
 }
 function setStatePick(id) { S.statePick = id; S.prioPick = null; render(); }
 function prioPick(ref, x) {
@@ -2039,10 +2045,10 @@ function openHead(m, foot) {
   const working = stories.filter((s) => ["working", "approval"].includes(s.status)).map((s) => s.id);
   const E = S.project.epics.find((x) => (x.milestones || []).includes(m));
   const build = !orch() || !isBuilding(m) || stories.every(isMerged) ? ""
-    : msBuildAll(m) ? `<button class="btn ghost" data-act="stop" data-id="${esc(m.id)}">Stop after this wave</button>`
-    : `<button class="btn" data-act="build-all" data-id="${esc(m.id)}">Build all</button>`;
+    : msBuildAll(m) ? `<button class="btn ghost" data-act="stop" data-id="${esc(msRef(m))}">Stop after this wave</button>`
+    : `<button class="btn" data-act="build-all" data-id="${esc(msRef(m))}">Build all</button>`;
   const stat = stories.length ? `<span class="ostat"><b>${merged}</b> of ${stories.length} merged${working.length ? ` · <span class="owork">Working on ${esc(working.join(", "))}</span>` : ""}</span>` : "";
-  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>${prioPick(m.id, m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(m.id)}" tabindex="0">${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
+  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(m.id)}">${esc(m.id)}</span>${prioPick(msRef(m), m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(m.id)}" tabindex="0">${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
 }
 function keeps(ms, story) {
   const n = needsTarget();
@@ -2130,7 +2136,7 @@ function storyBadge(m, s, st, map) {
   }[st] ?? `<span class="badge waiting" title="Waiting on ${wait}">Waiting on ${wait}</span>`;
 }
 function storyCard(m, s, map) {
-  const st = viewStatus(s, map, m.id), sk = key(m.id, s.id);
+  const st = viewStatus(s, map, msRef(m)), sk = key(msRef(m), s.id);
   const assign = st === "ready" && isBuilding(m) && orch() ? `<button class="btn" data-act="assign" data-id="${esc(sk)}" title="Assign subagent">Assign</button>` : "";
   const act = st === "elsewhere" ? releaseBtn(sk) : ["working", "approval", "failed"].includes(st) ? agentLink(s) : "";
   return `<div class="node compact ${esc(st)}${isSel(m.id, s.id) ? " sel" : ""}" data-open="${esc(m.id)}" data-story="${esc(s.id)}" tabindex="0"><div class="top"><span class="sid">${esc(s.id)}</span></div><span class="title">${esc(s.title)}</span><div class="foot">${assign || storyBadge(m, s, st, map)}${act}</div></div>`;
@@ -2232,7 +2238,7 @@ function msPrs(m) {
 const PLANNING = ["recon", "spec", "mock", "architecture", "stories"];
 const planningPhases = () => ((ks) => (ks.indexOf("build") > 0 ? ks.slice(0, ks.indexOf("build")) : PLANNING))(phases().map(([k]) => k));
 const planning = (m) => m.status === "working" && planningPhases().includes(m.phase);
-const planAsked = (m) => m.status !== "working" && Date.now() - (S.planAsked?.[m.id] || 0) < 120000;
+const planAsked = (m) => m.status !== "working" && Date.now() - (S.planAsked?.[msRef(m)] || 0) < 120000;
 function grilledWaits(m) {
   if (!m.grilled || ["working", "done", "dropped", "moved"].includes(m.status)) return "";
   const all = dict(S.project.epics.flatMap((E) => E.milestones || []).map((x) => [x.id, x]));
@@ -2272,7 +2278,7 @@ const waitsOn = (m) => ((all) => (Array.isArray(m.waitsFor) ? m.waitsFor : []).f
 const waitIds = (on) => on.map((w) => (w.id === w.was ? w.id : `${w.id} (was ${w.was})`)).join(", ");
 const waitingOn = (m) => (m.waitsForAck === true || closedMs(m) ? [] : waitsOn(m));
 const waitersOf = (id) => msList().filter((m) => waitingOn(m).some((w) => w.id === id)).map((m) => m.id);
-const proceedAsked = (m) => Date.now() - (S.proceedAsked?.[m.id] || 0) < 120000;
+const proceedAsked = (m) => Date.now() - (S.proceedAsked?.[msRef(m)] || 0) < 120000;
 function waitPills(m) {
   const on = closedMs(m) ? [] : waitsOn(m), ids = esc(waitIds(on)), by = waitersOf(m.id);
   const pill = !on.length ? "" : m.waitsForAck === true ? `<span class="badge goahead">Going ahead without ${ids}</span>`
@@ -2284,8 +2290,8 @@ function waitBanner() {
   return msList().filter((m) => waitingOn(m).length && mineOrNobody(m.id)).map((m) => {
     const on = waitingOn(m), reason = on.map((w) => w.reason).filter(Boolean).join("; ");
     const plan = orch() ? on.filter((w) => all[w.id] && [...UNSTARTED, "todo", "ready"].includes(all[w.id].status))
-      .map((w) => `<button class="btn" data-act="plan" data-id="${esc(w.id)}">Plan ${esc(w.id)}</button>`).join("") : "";
-    const go = !orch() ? "" : proceedAsked(m) ? `<span class="sub">Going ahead requested</span>` : `<button class="btn ghost" data-act="proceed" data-id="${esc(m.id)}">Go ahead</button>`;
+      .map((w) => `<button class="btn" data-act="plan" data-id="${esc(msRef(all[w.id]))}">Plan ${esc(w.id)}</button>`).join("") : "";
+    const go = !orch() ? "" : proceedAsked(m) ? `<span class="sub">Going ahead requested</span>` : `<button class="btn ghost" data-act="proceed" data-id="${esc(msRef(m))}">Go ahead</button>`;
     return `<div class="banner needs waitfor"><span class="label"><span class="pulse amber"></span>${esc(m.id)}'s planning recommends doing ${esc(waitIds(on))} first${reason ? ":" : ""}</span>${reason ? `<span class="sub">${esc(reason)}</span>` : ""}${plan || go ? `<div class="chips">${plan}${go}</div>` : ""}</div>`;
   }).join("");
 }
@@ -2325,7 +2331,7 @@ function renderBanner() {
     html = `<div class="banner done"><span class="label">✓ Epic completed</span><span class="sub">${landed} ${landed === 1 ? "milestone" : "milestones"} landed</span></div>`;
   } else if (am && am.status === "working") {
     const map = dict(stories.map((s) => [s.id, s]));
-    const ready = stories.filter((s) => viewStatus(s, map, am.id) === "ready").length;
+    const ready = stories.filter((s) => viewStatus(s, map, msRef(am)) === "ready").length;
     const sub = stories.length ? `${am.id}: ${ready} ${ready === 1 ? "story is" : "stories are"} ready to assign` : `${am.id}: ${phaseLabel(am.phase)} in progress — stories appear after breakdown`;
     html = `<div class="banner idle"><span class="label">Idle</span><span class="sub">${esc(sub)}</span></div>`;
   } else {
@@ -2338,7 +2344,7 @@ function renderBanner() {
 function draftPrs() {
   return S.project.epics.flatMap((E) => (E.milestones || []).flatMap((m) =>
     [m.pr, ...Object.entries(m.repos || {}).map(([repo, r]) => r?.pr && { ...r.pr, repo })]
-      .filter((pr) => pr?.state === "draft").map((pr) => ({ ...pr, ms: m.id, owner: m.owner }))));
+      .filter((pr) => pr?.state === "draft").map((pr) => ({ ...pr, ms: m.id, ref: msRef(m), owner: m.owner }))));
 }
 const prKey = (ms, repo, n) => `${ms}:${repo || ""}:${n}`;
 function looksAt(pr) {
@@ -2355,8 +2361,8 @@ const colleaguesPr = (pr) => !!pr.owner && !isMe(pr.owner);
 const prsToReview = () => draftPrs().filter((pr) => !(colleaguesPr(pr) && looksAt(pr).some((e) => isMe(e.by))));
 const lookedBy = (pr) => (colleaguesPr(pr) ? [] : looksAt(pr).filter((e) => e.by && !isMe(e.by)).map((e) => e.by));
 async function markLooked(pr) {
-  if (refuseDotted(pr.ms)) return;
-  const r = await fetch(`/reviewed/${encodeURIComponent(pr.ms)}?number=${encodeURIComponent(pr.number)}${pr.repo ? `&repo=${encodeURIComponent(pr.repo)}` : ""}`, { method: "POST" }).catch(() => null);
+  if (refuseDotted(pr.ref)) return;
+  const r = await fetch(`/reviewed/${encodeURIComponent(pr.ref)}?number=${encodeURIComponent(pr.number)}${pr.repo ? `&repo=${encodeURIComponent(pr.repo)}` : ""}`, { method: "POST" }).catch(() => null);
   if (!r?.ok) return toast(r ? `Couldn't mark ${pr.ms} #${pr.number}: ${r.status}` : SERVER_DOWN);
   S.events = [...(S.events || []), (await r.json()).reviewed];
   render();
@@ -2465,8 +2471,9 @@ const docRoute = (sel, path) => `#${sel?.epic ? `epic/${encodeURIComponent(sel.e
 const runHref = (path) => "/" + encPath(path);
 const isEpic = (id) => S.project.epics.some((x) => x.id === id);
 const ownerSel = (id) => (isEpic(id) ? { epic: id } : { ms: id });
+const dsRef = (E) => (isEpic(E.id) ? E.id : msRef(E));
 const dsOwner = (id) => S.project.epics.find((x) => x.id === id) || S.project.epics.flatMap((x) => x.milestones || []).find((m) => m.id === id);
-const dsDrawing = (E) => E.domainStories?.status === "drawing" || (Date.now() - (S.dsAsked?.[E.id] || 0) < 120000 && (E.domainStories?.at || "") < new Date(S.dsAsked[E.id]).toISOString());
+const dsDrawing = (E) => E.domainStories?.status === "drawing" || (Date.now() - (S.dsAsked?.[dsRef(E)] || 0) < 120000 && (E.domainStories?.at || "") < new Date(S.dsAsked[dsRef(E)]).toISOString());
 function dsBtn(E) {
   const d = E.domainStories, what = isEpic(E.id) ? "epic" : "milestone", n = d?.stories?.length || 0;
   if (dsDrawing(E) && !n) return `<span class="dsbtn busy" title="The orchestrator is drawing it"><i></i>Drawing…</span>`;
@@ -2474,7 +2481,7 @@ function dsBtn(E) {
   const how = d?.status === "failed" ? `The last drawing failed: ${d.reason || "no reason given"}. Click to draw it again.`
     : what === "epic" ? "The orchestrator draws this epic's process from its brief. Takes a few minutes."
     : "The orchestrator draws what this milestone changes, starting from the epic's stories. Takes a few minutes.";
-  return orch() ? `<button class="dsbtn draw" data-act="domain-story" data-id="${esc(E.id)}" aria-label="Draw domain stories" data-tip-title="Draw domain stories" data-tip="${esc(how)}">${DS_ICO}<b class="ds-badge">+</b></button>` : "";
+  return orch() ? `<button class="dsbtn draw" data-act="domain-story" data-id="${esc(dsRef(E))}" aria-label="Draw domain stories" data-tip-title="Draw domain stories" data-tip="${esc(how)}">${DS_ICO}<b class="ds-badge">+</b></button>` : "";
 }
 function openDs(id) { S.ds = { id, tab: 0 }; render(); requestAnimationFrame(() => scrollTo({ top: document.querySelector(".map-card").getBoundingClientRect().top + scrollY - stickyOffset() - 12, behavior: "smooth" })); }
 function closeDs() { S.ds = null; render(); }
@@ -2484,7 +2491,7 @@ function renderDs() {
   if (!E) return ($("ds-view").innerHTML = "");
   const d = E.domainStories || {}, list = d.stories || [], s = list[S.ds.tab] || list[0];
   const spec = s && specOf(s);
-  const redraw = dsDrawing(E) ? `<span class="dsbtn busy"><i></i>Drawing…</span>` : !orch() ? "" : `<button class="btn" data-act="domain-story" data-id="${esc(E.id)}" title="Draw it again from the brief as it is now">Redraw</button>`;
+  const redraw = dsDrawing(E) ? `<span class="dsbtn busy"><i></i>Drawing…</span>` : !orch() ? "" : `<button class="btn" data-act="domain-story" data-id="${esc(dsRef(E))}" title="Draw it again from the brief as it is now">Redraw</button>`;
   const picture = s && (hosted ? snapUrl(s.path) : source.url(s.path));
   const acts = [picture && `<a class="btn ghost" href="${esc(picture)}" download${hosted ? `="${esc(s.path.split("/").pop())}"` : ""} title="The picture with the model inside; it imports at egon.io">Download .egn.svg</a>`,
     s && `<a class="btn ghost" href="https://egon.io" target="_blank" rel="noopener">Open egon.io ↗</a>`,
@@ -2701,7 +2708,7 @@ function attention() {
     if (s.status === "failed") out.push([`f:${m.id}/${s.id}`, `${m.id} · ${s.id} failed`, "red"]);
     if (s.status === "approval") out.push([`p:${m.id}/${s.id}`, `${m.id} · ${s.id} waits for approval`, "amber"]);
   })));
-  P.epics.forEach((E) => (E.milestones || []).filter((m) => mineOrNobody(m.id)).forEach((m) => { if (completedInAsanaNotLanded(m) && !S.asanaChoice?.[m.id]) out.push([`asana:${m.id}`, `${m.id} is done in Asana: skip building it?`, "amber"]); }));
+  P.epics.forEach((E) => (E.milestones || []).filter((m) => mineOrNobody(m.id)).forEach((m) => { if (completedInAsanaNotLanded(m) && !S.asanaChoice?.[msRef(m)]) out.push([`asana:${m.id}`, `${m.id} is done in Asana: skip building it?`, "amber"]); }));
   return out;
 }
 function setFavicon(dot) {
@@ -3069,9 +3076,9 @@ function asanaBtn(x, compact) {
 }
 function asanaAsk(m) {
   if (!canAct() || !completedInAsanaNotLanded(m)) return "";
-  const sent = S.asanaChoice?.[m.id];
+  const sent = S.asanaChoice?.[msRef(m)];
   const act = sent ? `<span class="settled ${sent === "drop" ? "reverse" : ""}">${sent === "drop" ? "Skipping it" : "Keeping it"}: the orchestrator applies it next</span>`
-    : `<button class="btn" data-asana-done="drop" data-id="${esc(m.id)}">Skip it</button><button class="btn ghost" data-asana-done="keep" data-id="${esc(m.id)}">Keep building</button>`;
+    : `<button class="btn" data-asana-done="drop" data-id="${esc(msRef(m))}">Skip it</button><button class="btn ghost" data-asana-done="keep" data-id="${esc(msRef(m))}">Keep building</button>`;
   return `<div class="sec"><div class="approvalbox asana-ask"><b>Completed in Asana</b>, but not landed here. Skip building it?<div class="muted" style="margin:4px 0 8px">Skip drops the milestone${m.status === "working" ? " and stops its running stories" : ""}; Keep building leaves the subtask as it is in Asana.${safeUrl(m.asana.url) ? ` <a class="prlink" href="${esc(safeUrl(m.asana.url))}" target="_blank" rel="noopener">Open in Asana ↗</a>` : ""}</div><div class="settle">${act}</div></div></div>`;
 }
 async function asanaDone(choice, id) {
@@ -3155,7 +3162,7 @@ function resolveSel(sel) {
   const ctx = epicCtx(sel.epic !== undefined ? sel.epic : epicOfMs(sel.ms));
   if (!ctx) return null;
   if (sel.epic !== undefined) return { kind: "epic", E: ctx.epic, ctx };
-  const m = ctx.milestones.find((x) => x.id === sel.ms);
+  const m = ctx.milestones.find((x) => msRef(x) === sel.ms) || ctx.milestones.find((x) => x.id === sel.ms);
   if (!m) return null;
   if (sel.story === undefined) return { kind: "ms", E: ctx.epic, ctx, m };
   const s = storyIndex(m)[sel.story];
@@ -3298,8 +3305,8 @@ function renderSheet() {
     return;
   }
   const { ctx: e, m: vm, s } = r, id = s.id, map = storyIndex(vm);
-  const live = isBuilding(vm), sk = key(vm.id, id);
-  const st = viewStatus(s, map, vm.id);
+  const live = isBuilding(vm), sk = key(msRef(vm), id);
+  const st = viewStatus(s, map, msRef(vm));
   const blocks = vm.stories.filter((x) => depsOf(x).includes(id));
   const label = { __proto__: null, done: storyDone(vm), working: "Working on", elsewhere: "In another session", approval: "Waiting for approval", failed: "Failed", blocked: "Blocked", ready: "Ready", waiting: "Waiting on dependencies", dropped: "Dropped" }[st];
   const action = st === "ready" && live && orch() ? `<button class="btn big" data-act="assign" data-id="${esc(sk)}">Assign subagent</button>${copyBtn("assign", sk)}`
@@ -3398,11 +3405,11 @@ function milestoneSheet(m) {
   const label = isResearch(m) ? (st === "done" ? "Answered" : "Research") : wt ? waitLabel(m) : grilledWaits(m) ? `Grilled · ${grilledWaits(m)}` : st === "working" && planning(m) ? "Planning in progress" : planAsked(m) ? "Planning requested" : { __proto__: null, done: "Completed", working: "Working on", ready: "Ready", waiting: "Waiting on dependencies", draft: "Draft", later: "Later", dropped: "Dropped", moved: "Moved" }[st] || st;
   const blocks = S.epic.milestones.filter((x) => (x.deps || []).includes(m.id));
   const actions = [
-    orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(m.id)}">Plan milestone</button>` : "",
+    orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(msRef(m))}">Plan milestone</button>` : "",
     claimBtn(m, "sheet:"),
   ].join(" ");
   const q = m.quality?.gate;
-  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(m.id, m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(m))}</div><h2>${esc(m.title)}</h2>${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
+  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(msRef(m), m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(m))}</div><h2>${esc(m.title)}</h2>${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
   $("sheet-body").innerHTML = `
     ${aboutSec(m)}
     ${asanaAsk(m)}

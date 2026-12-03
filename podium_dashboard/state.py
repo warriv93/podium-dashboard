@@ -250,7 +250,7 @@ class Podium:
         """Ids of m's stories the user took to a session of their own (handoffs.json, the Podium's copy button)."""
         try:
             with open(os.path.join(self.dir, "handoffs.json")) as f:
-                return {k.split("/", 1)[1] for k in json.load(f) if k.startswith(m["id"] + "/")}
+                return {k.rsplit("/", 1)[1] for k in json.load(f) if k.startswith(ref_of(self.data, m) + "/")}
         except (OSError, ValueError):
             return set()
 

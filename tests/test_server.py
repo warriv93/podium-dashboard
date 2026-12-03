@@ -1074,6 +1074,92 @@ class Gates(Server):
         self.assertEqual([g["flips"] for g in self.call("GET", "/gates")[1]["gates"]], [1])
 
 
+TWO_M4 = json.loads(json.dumps(DATA))
+TWO_M4["epics"][0]["milestones"].append({"id": "M4", "status": "todo", "phase": "plan", "stories": [{"id": "S1", "status": "todo", "deps": []}]})
+TWO_M4["epics"].append({"id": "us2", "milestones": [
+    {"id": "M4", "status": "todo", "phase": "plan", "owner": "bob", "repos": {"core": {"pr": {"number": 7, "state": "draft"}}},
+     "stories": [{"id": "S1", "status": "todo", "deps": []}]}]})
+
+
+class Refs(Server):
+    podium = Priority.podium
+
+    def held(self, epic):
+        return next(m for E in self.podium()["epics"] if E["id"] == epic for m in E["milestones"] if m["id"] == "M4")
+
+    def served(self):
+        self.serve({**TWO_M4, "people": {"ann": {}, "bob": {}, "cy": {}}})
+        self.watched()
+
+    def test_priority_owner_status_and_reviewed_change_only_the_milestone_the_ref_names(self):
+        self.served()
+        self.assertEqual(self.call("POST", "/priority/M4@us2?level=must")[0], 200)
+        self.assertEqual(self.call("POST", "/owner/M4@us2?to=cy")[0], 200)
+        self.assertEqual(self.call("POST", "/status/M4@us2?to=later")[0], 200)
+        self.assertEqual(self.call("POST", "/reviewed/M4@us2?repo=core&number=7")[0], 202)
+        us2, other = self.held("us2"), self.held("e")
+        self.assertEqual((us2["priority"], us2["owner"], us2["status"]), ("must", "cy", "later"))
+        self.assertEqual((other.get("priority"), other.get("owner"), other["status"]), (None, None, "todo"))
+        with open(os.path.join(self.pod, "events.jsonl")) as f:
+            self.assertEqual([e["milestone"] for e in map(json.loads, f) if e["type"] == "reviewed"], ["M4"])
+
+    def test_a_bare_id_held_twice_is_ambiguous_and_an_unknown_one_is_not_found(self):
+        self.served()
+        status, body = self.call("POST", "/status/M4?to=later")
+        self.assertEqual(status, 409)
+        self.assertTrue(body["error"].startswith("AMBIGUOUS M4: M4@e "), body)
+        self.assertEqual(self.call("POST", "/status/M99?to=later")[0], 404)
+        self.assertEqual(self.call("POST", "/status/M4@nowhere?to=later")[0], 404)
+        self.assertEqual(self.call("POST", "/priority/M4?level=must")[0], 409)
+        self.assertEqual(self.call("POST", "/owner/M4?to=cy")[0], 409)
+        self.assertEqual(self.call("POST", "/reviewed/M4?repo=core&number=7")[0], 409)
+        self.assertEqual(self.call("POST", "/asana-done/M4?choice=keep")[0], 409)
+        self.assertEqual((self.held("e")["status"], self.held("us2")["status"]), ("todo", "todo"))
+
+    def test_queues_a_request_for_a_ref_and_refuses_a_bare_id_held_twice(self):
+        self.served()
+        for action in ("plan", "claim", "proceed", "build-all", "stop", "asana-done"):
+            with self.subTest(action=action):
+                self.assertEqual(self.call("POST", f"/{action}/M4@us2?choice=keep")[0], 202)
+                self.assertEqual(self.call("POST", f"/{action}/M4?choice=keep")[0], 404 if action != "asana-done" else 409)
+        self.assertEqual(self.call("POST", "/assign/M4@us2/S1")[0], 202)
+        self.assertEqual(self.call("POST", "/assign/M4/S1")[0], 404)
+        self.assertEqual(self.call("POST", "/plan/M1")[0], 202)
+        self.assertEqual(self.requests(), [(a, "M4@us2") for a in ("plan", "claim", "proceed", "build-all", "stop", "asana-done")]
+                         + [("assign", "M4@us2/S1"), ("plan", "M1")])
+
+    def test_a_prompt_and_a_handoff_reach_the_record_the_ref_names(self):
+        self.served()
+        self.write("ext/orch.py", EXTENSION)
+        data = json.loads(json.dumps(TWO_M4))
+        data["orchestrator"]["extension"] = os.path.join(self.tmp, "ext/orch.py")
+        with open(os.path.join(self.pod, "podium.json"), "w") as f:
+            json.dump(data, f)
+        self.assertEqual(self.call("GET", "/prompt/plan/M4@us2"), (200, "/orch M4@us2\n"))
+        self.assertEqual(self.call("GET", "/prompt/plan/M4")[0], 409)
+        self.assertEqual(self.call("GET", "/prompt/assign/M4@us2/S1"), (200, "assign M4@us2/S1 for ann\n"))
+        self.assertEqual(self.call("POST", "/handoff/M4@us2/S1"), (200, "handoff M4@us2/S1 for ann\n"))
+        with open(os.path.join(self.pod, "handoffs.json")) as f:
+            self.assertEqual(list(json.load(f)), ["M4@us2/S1"])
+        self.assertEqual(self.call("DELETE", "/handoff/M4@us2/S1"), (200, {"released": "M4@us2/S1"}))
+
+    def test_load_run_and_find_story_resolve_a_ref(self):
+        self.served()
+        with open(os.path.join(self.pod, "podium.json")) as f:
+            data = json.load(f)
+        data["active"]["milestone"] = "M4@us2"
+        with open(os.path.join(self.pod, "podium.json"), "w") as f:
+            json.dump(data, f)
+        with unittest.mock.patch.dict(os.environ, {"PODIUM_ME": "ann"}):
+            milestones, active = server.load_run(self.run_dir)
+            m, s = server.find_story(self.run_dir, "M4@us2/S1")
+            self.assertEqual((m.get("owner"), s["id"]), ("bob", "S1"))
+            self.assertEqual(active.get("owner"), "bob")
+            self.assertEqual(len(milestones), 4)
+            self.assertEqual(server.find_story(self.run_dir, "M4/S1"), (None, None))
+            self.assertEqual(server.find_story(self.run_dir, "S1")[0].get("owner"), "bob")
+
+
 class Prompts(Server):
     def test_takes_prompts_and_actions_from_the_extension(self):
         self.serve(extension=EXTENSION)
