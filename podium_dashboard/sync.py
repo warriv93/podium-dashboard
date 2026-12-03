@@ -37,10 +37,10 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 
-from podium_dashboard import extension, human
+from podium_dashboard import extension, human, renumber
 from podium_dashboard.files import MACHINE_FILES, SHARED_FILES, git_argv, write_atomic
 from podium_dashboard.merge import DuplicateIds, rebase
-from podium_dashboard.state import person_of, watcher_running
+from podium_dashboard.state import find_milestone, homed_milestones, next_id, person_of, watcher_running
 
 ALWAYS_MAJOR = {"finding", "finding-resolved", "reviewed"}
 MAJOR = {"status", "grilled", "failed", "landed", "settled", "owner", "moved", "decision", "decision-closed", "added", "removed",
@@ -843,6 +843,65 @@ def merged(p, g, base, mine, theirs):
     return out, gone
 
 
+def clashes(base, mine, theirs):
+    """[(id, epic)]: the milestone ids both `mine` and `theirs`, podium.json datas, added since `base`, each with the
+    epic of mine's record."""
+    ids = lambda data: {m.get("id") for _, m in homed_milestones(data)}
+    added = ids(theirs) - ids(base) - {None}
+    return [(m["id"], epic) for epic, m in homed_milestones(mine) if m.get("id") in added]
+
+
+def commit_data(p, g, commit):
+    return podium_data(podium_blob(p, g, g.files(p, commit))) if commit else {}
+
+
+def adder(p, g, files, mid):
+    """Who added milestone `mid` in a commit's `files`: its `added` event's author, else the record's owner."""
+    sha = files.get(posixpath.join(posixpath.dirname(podium_json(p)), "events.jsonl"))
+    for line in g.cat(sha).decode(errors="replace").splitlines() if sha else []:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("type") == "added" and e.get("milestone") == mid and e.get("by"):
+            return e["by"]
+    return owners(podium_data(podium_blob(p, g, files))).get(mid) or "the remote"
+
+
+def heal(p, g, base, remote):
+    """Renumber each milestone this machine added since commit `base` under an id the remote's commit added too, to
+    the next id free on both sides, and tell its owner: the remote keeps the id. A live one fails the sync, moving
+    nothing, and tells its owner how to free it. Returns [Renumbered]; the caller snapshots the tree again."""
+    if not base:
+        return []
+    files = g.files(p, remote)
+    theirs = podium_data(podium_blob(p, g, files))
+    p.refresh()
+    found = [(mid, f"{mid}@{epic}") for mid, epic in clashes(commit_data(p, g, base), p.data, theirs)]
+    owner = lambda ref: find_milestone(p.data, ref).get("owner") or p.me
+    for mid, ref in found:
+        why = renumber.live(p, find_milestone(p.data, ref))
+        if why:
+            tell(p.data, owner(ref), f"{ref} clashes with the remote's {mid} and cannot move ({why}): once it is free,"
+                                     f" run podium renumber {ref}")
+            p.save()
+            raise SyncError(f"{mid} clashes with the remote's {mid} but {why}: run podium renumber {ref} once it is"
+                            " free; nothing changed here, nothing pushed")
+    done = []
+    for mid, ref in found:
+        who = owner(ref)
+        new = next_id({"epics": p.epics() + (theirs.get("epics") or [])}, re.match(r"[A-Za-z]*", mid)[0] or "M")
+        done.append(renumber.renumber(p, ref, new, reason="sync"))
+        tell(p.data, who, f"{mid} is now {new}: {adder(p, g, files, mid)} added {mid} first")
+    if done:
+        p.save()
+    return done
+
+
+def renumbered(done):
+    return "".join(f" RENUMBERED {r.old} -> {r.new}" for r in done)
+
+
 def merge_into(p, g, head, remote, message, mine=None):
     """Merge the remote's commit into this machine's, `mine` (default `head`) the tree that stands for this machine's
     files: the run dir gets the merged files, the ref a commit with both parents, or, when `head` is None or shares no
@@ -908,7 +967,7 @@ def save(p, message="save"):
 
 
 def _save(p, g, message):
-    err, head, merged_here = None, None, False
+    err, head, merged_here, healed = None, None, False, []
     for _ in range(3):
         remote, err = g.remote_tip()
         with p.locked():
@@ -921,6 +980,9 @@ def _save(p, g, message):
                 if remote != local:
                     g.update_ref(remote, local)
                 return "UNCHANGED"
+            if remote and local and not g.ancestor(remote, local):
+                healed = heal(p, g, g.merge_base(local, remote), remote)
+                tree = state_tree(p, g) if healed else tree
             head = local if tree == g.tree_of(local) else g.commit(tree, [local] if local else [], f"podium: {message}")
             if remote and not g.ancestor(remote, head):
                 if g.ancestor(head, remote):
@@ -932,13 +994,13 @@ def _save(p, g, message):
             p.refresh()
             p.opened = p.base
         if err:
-            return f"SAVED {head[:7]} {message} (not pushed: {err})" if head != local else "UNCHANGED"
+            return f"SAVED {head[:7]} {message}{renumbered(healed)} (not pushed: {err})" if head != local else "UNCHANGED"
         if head == remote:
             return "UNCHANGED"
         if g.push(head):
-            return f"SAVED {head[:7]} {message}"
+            return f"SAVED {head[:7]} {message}{renumbered(healed)}"
         err = "push rejected three times"
-    return f"SAVED {head[:7]} {message} (not pushed: {err})"
+    return f"SAVED {head[:7]} {message}{renumbered(healed)} (not pushed: {err})"
 
 
 def pull(p, from_watcher=False):
@@ -985,6 +1047,8 @@ def _pull(p, g, from_watcher):
             return "UP-TO-DATE"
         if not from_watcher and watcher_running(p.dir):
             return "KEPT the watcher is running"
+        healed = heal(p, g, g.merge_base(local, remote), remote) if local and tree else []
+        tree = state_tree(p, g) if healed else tree
         if tree and not local:
             head = merge_into(p, g, None, remote, "podium: merge", tree)
         elif local and not g.ancestor(local, remote):
@@ -993,7 +1057,7 @@ def _pull(p, g, from_watcher):
             apply(p, *merged(p, g, local, tree or local, remote), not local)
             head = remote
         g.update_ref(head, local)
-    return f"PULLED {head[:7]}"
+    return f"PULLED {head[:7]}{renumbered(healed)}"
 
 
 def status(p):
