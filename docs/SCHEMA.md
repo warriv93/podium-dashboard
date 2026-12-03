@@ -13,7 +13,7 @@ Unknown keys in `podium.json` pass through every command untouched, so an orches
 | `stories/<milestone>/<story>.md`, `.progress` | orchestrator, `podium log` | yes (`.progress` merged as a union, except that the owner's machine keeps its own milestone's as it is) |
 | `handoffs.json` | the server | yes |
 | planning docs (`*.md` and `**/*.md` anywhere in the run dir, `spec/**`, `mock/**`, `domain-stories/**`) | orchestrator | yes, unless this machine's lists leave them out |
-| documents `podium.json` references inside the run dir: the references of your own milestones, plus the epics' specs and artifacts and the quest doc (every reference in a run without owners or `people`) | orchestrator | yes, even when no include covers them; never a Python file, a native module or an excluded one. A pull writes the ones any reference names |
+| documents `podium.json` references inside the run dir, a milestone's or epic's `mock` path among them: the references of your own milestones, plus the epics' specs, mocks and artifacts and the quest doc (every reference in a run without owners or `people`) | orchestrator | yes, even when no include covers them; never a Python file, a native module or an excluded one. A pull writes the ones any reference names |
 | `requests.jsonl` | the server | never |
 | `cursor.json` | `podium requests` | never |
 | `watcher.json` | `podium watch` | never |
@@ -94,6 +94,7 @@ Never synced either: `repos/**`, `worktrees/**`, `*.logs/**`, `*.tmp`, `*.remote
 | `stories` | list of stories |
 | `quality` | `{contract: [{cmd, ok, at}], gate: {findings, fixed, skipped, note, file} or null, criteria: [{text, pass}]}` |
 | `artifacts` | `[{name, path, phase}]` documents shown when the milestone opens on the map |
+| `mock` | `{path}` a mock in the run dir, which `podium sync` uploads wherever it sits, unless the path has a `..` segment or is a URL; a hosted Podium opens it, like a doc link, in the page |
 | `domainStories` | `{status, at, stories: [{title, path, spec}]}` |
 | `asana` | see Asana |
 
@@ -162,7 +163,7 @@ One JSON object per line, appended in time order: `{"at": "<ISO time>", "type": 
 
 `planned`, `grilled`, `phase` (`phase`), `status` (`text`), `dispatched` (`backend`, `model`), `commit` (`sha`, `subject`), `merged` (`into`, `wave`), `conflict`, `retry` (`attempt`, `reason`), `failed` (`reason`), `approval` (`tool`), `landed` (`sha`, `repo`, `subject`).
 
-An event is major, and saves the run when sync is on, if its type is `status`, `grilled`, `failed`, `landed`, `settled`, `owner`, `moved`, `decision` or `decision-closed`, a `phase` of `spec`, `architecture` or `build`, or a `merged` with `wave: true`. An extension can replace this rule with `SYNC_MAJOR`, except for `finding`, `finding-resolved` and `reviewed`, which always save. A run also saves when a command changes which documents it uploads: the references of your own milestones, plus the epics' specs and artifacts and the quest doc (a milestone's or story's `brief`, `spec`, `archive` or `artifacts`; an epic's `spec` or `artifacts`; the quest's `doc`), with no event needed, and the watcher saves when one of those documents changed on disk since the last save here.
+An event is major, and saves the run when sync is on, if its type is `status`, `grilled`, `failed`, `landed`, `settled`, `owner`, `moved`, `decision` or `decision-closed`, a `phase` of `spec`, `architecture` or `build`, or a `merged` with `wave: true`. An extension can replace this rule with `SYNC_MAJOR`, except for `finding`, `finding-resolved` and `reviewed`, which always save. A run also saves when a command changes which documents it uploads: the references of your own milestones, plus the epics' specs and artifacts and the quest doc (a milestone's or story's `brief`, `spec`, `archive` or `artifacts`, a milestone's `mock` path; an epic's `spec`, `mock` path or `artifacts`; the quest's `doc`), with no event needed, and the watcher saves when one of those documents changed on disk since the last save here.
 
 ## Progress files
 

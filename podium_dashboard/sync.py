@@ -275,9 +275,14 @@ def dicts(value):
     return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
 
 
+def mock_path(item):
+    mock = item.get("mock")
+    return mock.get("path") if isinstance(mock, dict) else None
+
+
 def references(data):
     """[(milestone id or None, path, base, key)] of each document podium.json's `data` points to, as the Podium opens
-    it: the quest's doc, an epic's spec and artifacts, a milestone's or story's brief, spec, archive and artifact paths.
+    it: the quest's doc, an epic's spec, mock and artifacts, a milestone's mock and its or a story's brief, spec, archive and artifact paths. A mock path with a `..` segment is left out.
     `base` is `repo` for a milestone's spec, which the Podium reads from the run dir's git toplevel, else `run`."""
     data, found = data if isinstance(data, dict) else {}, []
     project = data.get("project")
@@ -285,17 +290,20 @@ def references(data):
     if isinstance(quest, dict):
         found.append((None, quest.get("doc"), "run", "doc"))
     for e in dicts(data.get("epics")):
-        found += [(None, e.get("spec"), "run", "spec"), *((None, a.get("path"), "run", "artifacts") for a in dicts(e.get("artifacts")))]
+        found += [(None, e.get("spec"), "run", "spec"), (None, mock_path(e), "run", "mock"),
+                  *((None, a.get("path"), "run", "artifacts") for a in dicts(e.get("artifacts")))]
         for m in dicts(e.get("milestones")):
+            found.append((m.get("id"), mock_path(m), "run", "mock"))
             for x in [m, *dicts(m.get("stories"))]:
                 found += [(m.get("id"), x.get(k), "repo" if k == "spec" and x is m else "run", k) for k in DOCUMENT_KEYS]
                 found += [(m.get("id"), a.get("path"), "run", "artifacts") for a in dicts(x.get("artifacts"))]
-    return [ref for ref in found if isinstance(ref[1], str) and ref[1].strip() and "://" not in ref[1]]
+    return [ref for ref in found if isinstance(ref[1], str) and ref[1].strip() and "://" not in ref[1]
+            and not (ref[3] == "mock" and ".." in ref[1].replace("\\", "/").split("/"))]
 
 
 def own_references(p, data):
     """The `references` a save here counts, so another person's podium.json never widens what this machine uploads:
-    in a run with owners or a `people` block, those of the milestones this person owns, an epic's spec and artifacts
+    in a run with owners or a `people` block, those of the milestones this person owns, an epic's spec, mock and artifacts
     and the quest's doc; in any other run, all of them."""
     refs, owned = references(data), owners(data)
     if not (isinstance(data, dict) and isinstance(data.get("people"), dict) or any(owned.values())):

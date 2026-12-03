@@ -717,6 +717,12 @@ button.asanabtn:disabled { opacity: .6; cursor: default; }
 }
 .sheet.on { transform: none; }
 .sheet.wide { width: min(max(760px, 50vw), calc(100vw - 24px)); }
+.sheet.full { inset: 0; width: auto; border-radius: 0; border: 0; }
+.sheet.full .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sheet.full .sec.preview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sheet.full .sec.preview iframe { flex: 1; height: auto; border-radius: 0; }
+.sheet.full [data-full], .sheet:not(.full) [data-unfull] { display: none; }
+.sec.preview h3 button { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; }
 .sec.preview iframe { display: block; width: 100%; height: calc(100vh - 210px); min-height: 360px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .sheet-head { padding: 18px 20px 14px; display: flex; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--line); }
 .sheet-head .copy { width: 28px; height: 28px; margin: 0; }
@@ -758,6 +764,10 @@ a.mocklink:hover code { text-decoration: underline; }
 .confetti { position: fixed; left: 0; top: 0; z-index: 33; width: 7px; height: 11px; border-radius: 2px; pointer-events: none; }
 .mocklink.missing { color: var(--text-3); cursor: help; }
 .mocklink.missing::after { content: "not built yet"; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--line); font-size: 10.5px; }
+.missing[data-desk]::after { content: "on a desk only"; }
+.mockbtn.off { background: transparent; border-color: var(--line); color: var(--text-3); cursor: help; }
+.mockbtn.off:hover { background: transparent; color: var(--text-3); }
+a.mockbtn.inpage::after, a.mocklink.inpage::after { content: none; }
 .qwrap { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-tile); font-size: 12px; }
 .qw-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--text-2); }
 .qw-head b { color: var(--text); }
@@ -2104,7 +2114,7 @@ function toggleFold(id) {
 function msBody(m) {
   const stories = m.stories || [], arts = m.artifacts || [];
   if (stories.length) return msTree(m, storyIndex(m));
-  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(m.id)}" data-story="A${i + 1}" tabindex="0"><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span></div>`).join("")}</div>` : "";
+  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(m.id)}" data-story="A${i + 1}" tabindex="0"><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
 }
 function storyBadge(m, s, st, map) {
   const wait = esc(depsOf(s).filter((d) => map[d]?.status !== "done").join(", "));
@@ -2435,12 +2445,26 @@ function mockOf(x) {
   const m = x?.mock || (a && { path: a.path });
   if (!m || !(m.path || m.url)) return null;
   const path = typeof m.path === "string" ? m.path : "";
-  const href = path ? (path.startsWith("../") ? (hosted ? "" : "/repo" + runHref(path.replace(/^(\.\.\/)+/, ""))) : source.url(path)) : safeUrl(m.url);
+  if (hosted && path) {
+    const route = docRoute(ownerSel(x.id), path);
+    return { href: route, route, reachable: inSnapshot(path), url: safeUrl(m.url) };
+  }
+  const href = path ? (path.startsWith("../") ? "/repo" + runHref(path.replace(/^(\.\.\/)+/, "")) : runHref(path)) : safeUrl(m.url);
   return href ? { href, url: path ? safeUrl(m.url) : "" } : null;
 }
 const DS_ICO = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M7.5 6h9M6.5 8.5l3.5 6M17.5 8.5l-3.5 6"/></svg>`;
-const runHref = (path) => "/" + String(path).replace(/^(\.?\/)+/, "").split("/").map(encodeURIComponent).join("/");
+const DESK_TITLE = "Not in this snapshot: open it on the localhost Podium";
+const deskPill = (inner = "") => `<span class="mocklink missing" data-desk title="${DESK_TITLE}">${inner}</span>`;
+const runPath = (path) => String(path).replace(/^(\.?\/)+/, "");
+const pagePath = (path) => runPath(path).replace(/\/$/, "/index.html");
+const encPath = (path) => runPath(path).split("/").map(encodeURIComponent).join("/");
+const snapPath = (path) => [pagePath(path), `podium/${pagePath(path)}`].find((at) => source.url(at)) || "";
+const snapUrl = (path) => { const at = snapPath(path); return at && source.url(at); };
+const inSnapshot = (path) => !!snapPath(path);
+const docRoute = (sel, path) => `#${sel?.epic ? `epic/${encodeURIComponent(sel.epic)}/` : sel?.ms ? `${encodeURIComponent(sel.ms)}/` : ""}doc/${encPath(pagePath(path))}`;
+const runHref = (path) => "/" + encPath(path);
 const isEpic = (id) => S.project.epics.some((x) => x.id === id);
+const ownerSel = (id) => (isEpic(id) ? { epic: id } : { ms: id });
 const dsOwner = (id) => S.project.epics.find((x) => x.id === id) || S.project.epics.flatMap((x) => x.milestones || []).find((m) => m.id === id);
 const dsDrawing = (E) => E.domainStories?.status === "drawing" || (Date.now() - (S.dsAsked?.[E.id] || 0) < 120000 && (E.domainStories?.at || "") < new Date(S.dsAsked[E.id]).toISOString());
 function dsBtn(E) {
@@ -2461,16 +2485,19 @@ function renderDs() {
   const d = E.domainStories || {}, list = d.stories || [], s = list[S.ds.tab] || list[0];
   const spec = s && specOf(s);
   const redraw = dsDrawing(E) ? `<span class="dsbtn busy"><i></i>Drawing…</span>` : !orch() ? "" : `<button class="btn" data-act="domain-story" data-id="${esc(E.id)}" title="Draw it again from the brief as it is now">Redraw</button>`;
-  const acts = [s && `<a class="btn ghost" href="${esc(source.url(s.path))}" download title="The picture with the model inside; it imports at egon.io">Download .egn.svg</a>`,
+  const picture = s && (hosted ? snapUrl(s.path) : source.url(s.path));
+  const acts = [picture && `<a class="btn ghost" href="${esc(picture)}" download${hosted ? `="${esc(s.path.split("/").pop())}"` : ""} title="The picture with the model inside; it imports at egon.io">Download .egn.svg</a>`,
     s && `<a class="btn ghost" href="https://egon.io" target="_blank" rel="noopener">Open egon.io ↗</a>`,
-    d.questions && `<a class="btn ghost" href="${esc(source.url(d.questions))}" target="_blank" rel="noopener">Open questions</a>`, redraw].filter(Boolean).join("");
+    d.questions && (hosted ? (inSnapshot(d.questions) ? `<a class="btn ghost inpage" href="${esc(docRoute(ownerSel(E.id), d.questions))}">Open questions</a>` : deskPill("Open questions"))
+      : `<a class="btn ghost" href="${esc(runHref(d.questions))}" target="_blank" rel="noopener">Open questions</a>`), redraw].filter(Boolean).join("");
   const sc = spec?.scope || {};
   const n = (x) => specOf(x)?.sentences?.length;
   $("ds-view").innerHTML = `<div class="ds-head"><button class="ds-back" data-ds-back>‹ Back to map</button>
     <div class="ds-title"><span class="eyebrow">Domain story · ${isEpic(E.id) ? "epic" : `milestone ${esc(E.id)}`}</span><b>${esc(E.title)}</b></div><div class="ds-acts">${acts}</div></div>
     ${list.length > 1 ? `<div class="ds-tabs">${list.map((x, i) => `<button class="ds-tab ${x === s ? "on" : ""}" data-ds-tab="${i}">${esc(x.title)}${num(n(x)) ? `<span class="n">${num(n(x))}</span>` : ""}</button>`).join("")}</div>` : ""}
     ${s ? `<div class="ds-meta">${[sc.granularity, sc.time, sc.purity].filter(Boolean).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}<span>${esc(spec?.description || "")}</span>${d.at ? `<span class="when">drawn ${esc(when(d.at))}</span>` : ""}</div>
-    <div class="ds-paper ${S.ds.zoom ? "zoom" : ""}" data-ds-zoom><img src="${esc(source.url(s.path))}" alt="${esc(s.title)}"></div>`
+    ${picture ? `<div class="ds-paper ${S.ds.zoom ? "zoom" : ""}" data-ds-zoom><img src="${esc(picture)}" alt="${esc(s.title)}"></div>`
+      : `<div class="ds-paper">${deskPill("This drawing isn't in this snapshot")}</div>`}`
     : `<div class="ds-empty">${d.status === "failed" ? `The last drawing failed: ${esc(d.reason || "no reason given")}` : "Nothing drawn yet"}</div>`}`;
 }
 function specOf(s) {
@@ -2482,25 +2509,32 @@ function specOf(s) {
 
 /* a mock named by its path from the run dir, which this server hosts; a path from someone's checkout keeps only that part */
 const MOCK_REF = /^(?:\/(?:[^\s/]+\/)*?|[\w.-]+\/)?(mock\/(?:[\w.-]+\/)*(?:[\w.-]+\.(?:html?|png|jpe?g|gif|svg|webp))?)(#[\w.-]*)?$/i;
-function mockRef(ref) {
+const mockPath = (ref) => {
   const m = String(ref).match(MOCK_REF);
-  if (!m || m[1].split("/").includes("..")) return null;
-  const at = source.url(hosted && /\/$/.test(m[1]) ? m[1] + "index.html" : m[1]);
-  return at && at + (m[2] || "");
-}
+  return m && !m[1].split("/").includes("..") ? m : null;
+};
+const mockRef = (ref) => ((m) => (m ? runHref(m[1]) + (m[2] || "") : null))(mockPath(ref));
 S.mockFound = dict();
 function checkMock(h) {
   S.mockFound[h] = null;
   fetch(h.replace(/#.*$/, ""), { cache: "no-store" }).then((r) => { S.mockFound[h] = r.ok; if (!r.ok && $("sheet").classList.contains("on")) renderSheet(); }).catch(() => {});
 }
 function mockLink(ref, inner, cls = "mocklink") {
+  if (hosted) {
+    const path = mockPath(ref)?.[1];
+    if (!path) return "";
+    return inSnapshot(path) ? `<a class="${cls} inpage" href="${esc(docRoute(S.sel, path))}">${inner}</a>` : deskPill(inner);
+  }
   const h = mockRef(ref);
-  if (h === null) return "";
-  if (!hosted && S.mockFound[h] === undefined) checkMock(h);
-  return (hosted ? !h : S.mockFound[h] === false) ? `<span class="${cls} missing" title="Not built yet: this run has no such mock">${inner}</span>`
+  if (!h) return "";
+  if (S.mockFound[h] === undefined) checkMock(h);
+  return S.mockFound[h] === false ? `<span class="${cls} missing" title="Not built yet: this run has no such mock">${inner}</span>`
     : `<a class="${cls}" href="${esc(h)}" target="_blank" rel="noopener" title="Open the mock in a new tab">${inner}</a>`;
 }
-const mockBtn = (x) => ((m) => (m ? `<a class="mockbtn" href="${esc(m.href)}" target="_blank" rel="noopener" title="Open the UI mock in a new tab"><span>🎨</span>Mock</a>` : ""))(mockOf(x));
+const MOCK_FACE = "<span>🎨</span>Mock";
+const mockBtn = (x) => ((m) => (m?.route !== undefined ? (m.reachable ? `<a class="mockbtn inpage" href="${esc(m.route)}" title="Open the UI mock">${MOCK_FACE}</a>` : m.url ? `<a class="mockbtn" href="${esc(m.url)}" target="_blank" rel="noopener" title="Open the published mock in a new tab">${MOCK_FACE}</a>`
+  : `<span class="mockbtn off" title="${DESK_TITLE}">${MOCK_FACE}</span>${deskPill()}`)
+  : m ? `<a class="mockbtn" href="${esc(m.href)}" target="_blank" rel="noopener" title="Open the UI mock in a new tab"><span>🎨</span>Mock</a>` : ""))(mockOf(x));
 
 
 function agentHref(s) {
@@ -3136,7 +3170,7 @@ async function openSheet(sel) {
   const r = resolveSel(sel);
   if (!r) return toast(`This run has no ${selName(sel)}`);
   if (r.m && r.kind !== "ms" && canExpand(r.m)) S.open = r.m.id;
-  S.sel = sel; S.doc = null; S.back = [];
+  S.sel = sel; S.doc = null; S.back = []; S.full = false;
   $("sheet").classList.add("on"); $("scrim").classList.add("on");
   $("sheet").setAttribute("aria-hidden", "false");
   render();
@@ -3151,7 +3185,7 @@ async function openSheet(sel) {
   }
 }
 function closeSheet() {
-  S.sel = null; S.doc = null; S.back = [];
+  S.sel = null; S.doc = null; S.back = []; S.full = false;
   $("sheet").classList.remove("on"); $("scrim").classList.remove("on");
   $("sheet").setAttribute("aria-hidden", "true");
   renderFull();
@@ -3195,12 +3229,20 @@ function landedLinks(landed) {
 const shortSha = (sha) => (sha == null ? "" : String(sha).slice(0, 7));
 
 const isHtml = (path) => /\.html?$/i.test(path || "");
+const isImage = (path) => /\.(?:png|jpe?g|gif|svg|webp)$/i.test(path || "");
+function imagePreview(path, key, base) {
+  const src = base !== "repoDir" && snapUrl(path);
+  return src ? `<div class="sec preview"><img src="${esc(src)}" alt="${esc(path)}" style="max-width:100%"></div>` : `<div class="sec"><div class="muted">${unreadable(path, key, base)}</div></div>`;
+}
 function htmlPreview(path, key = path, base = "runDir") {
   const text = S.briefs[key], at = S.docUrl?.[key];
   if (text === undefined) return `<div class="sec"><div class="muted">Loading…</div></div>`;
   if (text === null || !at) return `<div class="sec"><div class="muted">${unreadable(path, key, base)}</div></div>`;
   const href = source.url(at);
-  return `<div class="sec preview"><h3>Preview${hosted ? "" : `<a href="${esc(href)}" target="_blank" rel="noopener">Open in a new tab ↗</a>`}</h3><iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" src="${esc(href)}" title="${esc(path)}"></iframe></div>`;
+  if (!href) return `<div class="sec"><div class="muted">${unreadable(path, key, base)}</div></div>`;
+  const control = !hosted ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open in a new tab ↗</a>`
+    : `<button data-full>Full view ⤢</button><button data-unfull>← Back</button>`;
+  return `<div class="sec preview"><h3>Preview${control}</h3><iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" src="${esc(href)}" title="${esc(path)}"></iframe></div>`;
 }
 async function loadDoc(key, locations) {
   S.docUrl ||= dict();
@@ -3215,7 +3257,7 @@ async function loadDoc(key, locations) {
 }
 async function openDoc(path, base) {
   const key = base === "repoDir" ? `/repo/${path}` : path;
-  S.back.push({ sel: S.sel, doc: S.doc }); S.doc = { path, base, key };
+  S.back.push({ sel: S.sel, doc: S.doc }); S.doc = { path, base, key }; S.full = false;
   renderSheet();
   if (S.briefs[key] === undefined) {
     if (hosted && base === "repoDir") S.briefs[key] = null;
@@ -3223,20 +3265,22 @@ async function openDoc(path, base) {
     if (S.doc?.key === key) renderSheet();
   }
 }
+function setFull(on) { S.full = on; $("sheet").classList.toggle("full", on); }
 function sheetBack() {
   const prev = S.back.pop();
   if (!prev) return;
-  S.sel = prev.sel; S.doc = prev.doc;
+  S.sel = prev.sel; S.doc = prev.doc; S.full = false;
   renderSheet();
 }
 function docSheet() {
   const { path, base, key } = S.doc;
   $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><button class="back-x" data-back aria-label="Back">←</button><span class="sid">Document</span></div><h2>${esc(path.split("/").pop())}</h2><div class="muted mono">${esc(path)}</div>`;
-  $("sheet-body").innerHTML = isHtml(path) ? htmlPreview(path, key, base) + (vsc(path, base) ? `<div class="sec"><a class="prlink" href="${esc(vsc(path, base))}">Open in VS Code ↗</a></div>` : "") : briefSec(path, "Document", base, key);
+  $("sheet-body").innerHTML = hosted && isImage(path) ? imagePreview(path, key, base) : isHtml(path) ? htmlPreview(path, key, base) + (vsc(path, base) ? `<div class="sec"><a class="prlink" href="${esc(vsc(path, base))}">Open in VS Code ↗</a></div>` : "") : briefSec(path, "Document", base, key);
   $("sheet").classList.toggle("wide", isHtml(path));
 }
 function renderSheet() {
   $("sheet").classList.remove("wide");
+  $("sheet").classList.toggle("full", !!S.full);
   if (S.doc) return docSheet();
   const r = resolveSel(S.sel);
   if (!r) return closeSheet();
@@ -3345,6 +3389,8 @@ function valueEffort(m) {
   return `<div class="ve">${estimateBox("Value", m.value, VALUE_TONE)}${estimateBox("Effort", m.effort, EFFORT_TONE)}</div>${m.verdict ? `<div class="verdict">${esc(m.verdict)}</div>` : ""}`;
 }
 
+const mockRow = (k) => (!k ? "" : `<dt>Mock</dt><dd>${k.route === undefined ? `<a class="prlink" href="${esc(k.href)}" target="_blank" rel="noopener">Open mock ↗</a>`
+  : k.reachable ? `<a class="prlink inpage" href="${esc(k.route)}">Open mock</a>` : deskPill("Open mock")}${k.url ? ` · <a class="prlink" href="${esc(k.url)}" target="_blank" rel="noopener">published ↗</a>` : ""}</dd>`);
 function milestoneSheet(m) {
   const map = msById(), st = viewStatus(m, map);
   const stories = m.stories || [];
@@ -3364,7 +3410,7 @@ function milestoneSheet(m) {
     <div class="sec"><h3>Run</h3><dl class="kv">
       <dt>Status</dt><dd>${esc(label)}${m.status === "working" ? ` · ${msDoing(m)}` : ""}</dd>
       ${m.owner ? `<dt>Owner</dt><dd>${ownerChip(m, ownerPill)}</dd>` : ""}
-      ${((k) => (k ? `<dt>Mock</dt><dd><a class="prlink" href="${esc(k.href)}" target="_blank" rel="noopener">Open mock ↗</a>${k.url ? ` · <a class="prlink" href="${esc(k.url)}" target="_blank" rel="noopener">published ↗</a>` : ""}</dd>` : ""))(mockOf(m))}
+      ${mockRow(mockOf(m))}
       ${asanaRow(m)}
       ${m.shippedAt ? `<dt>Landed</dt><dd>${day(m.shippedAt)} · ${landedLinks(m.landedSha)}</dd>` : ""}
       ${m.branch ? `<dt>Branch</dt><dd class="mono">${esc(m.branch)}</dd>` : ""}
@@ -4176,7 +4222,7 @@ function sheetRoute() {
   const [head, label] = !r ? ["", ""] : r.kind === "gates" ? ["/gates", "the flaky gates"] : r.kind === "quest" ? ["/quest", "the quest"] : r.kind === "epic" ? [`/epic/${enc(r.E.id)}`, `epic ${r.E.id}`]
     : r.kind === "decision" ? [`/decision/${enc(r.d.id)}`, `decision ${r.d.id}`] : r.kind === "ms" ? [`/${enc(r.m.id)}`, r.m.id] : [`/${enc(r.m.id)}/${enc(sel.story)}`, `${r.m.id}/${sel.story}`];
   if (!head && !doc) return null;
-  const tail = doc ? `/${doc.base === "repoDir" ? "repo" : "doc"}/${doc.path.split("/").map(enc).join("/")}` : "";
+  const tail = doc ? `/${doc.base === "repoDir" ? "repo" : "doc"}/${encPath(doc.path)}` : "";
   return { hash: `#${head}${tail}`, label: doc ? `${head ? `${label}'s document` : "document"} ${doc.path}` : label };
 }
 async function copyLink() {
@@ -4219,11 +4265,16 @@ async function goTo(r) {
   await opened;
   if (r.doc) await openDoc(r.doc.path, r.doc.base);
 }
+function followHash(hash) {
+  if (location.hash !== hash) { location.hash = hash; return; }
+  S.route = parseRoute();
+  return followLink();
+}
 function followLink() {
   if (!S.route || !S.project) return;
   const r = S.route;
   S.route = null;
-  goTo(r).catch(() => toast("Couldn't open that link"));
+  return goTo(r).catch(() => toast("Couldn't open that link"));
 }
 let toastT;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("alert"); t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); }
@@ -4235,6 +4286,8 @@ document.addEventListener("click", (ev) => {
   if (S.runsMenu && !ev.target.closest("#runs")) setRunsMenu(false);
   const rg = ev.target.closest("[data-run-go]");
   if (rg) { goRun(rg.dataset.runGo); return; }
+  const ip = ev.target.closest("a.inpage");
+  if (ip) { ev.preventDefault?.(); followHash(ip.getAttribute("href")); return; }
   if (ev.target.closest("[data-runs-menu]")) { setRunsMenu(!S.runsMenu); return; }
   const om = ev.target.closest("[data-owner-menu]"), give = ev.target.closest("[data-give]");
   if (om) { setOwnerMenu(S.ownerMenu === om.dataset.ownerMenu ? null : om.dataset.ownerMenu); return; }
@@ -4376,6 +4429,8 @@ document.addEventListener("click", (ev) => {
   const opener = ev.target.closest("[data-open]");
   if (xm && !(opener && xm.contains(opener))) { expand(xm.dataset.expandMs); return; }
   if (ev.target.closest("[data-back]")) return sheetBack();
+  if (ev.target.closest("[data-full]")) return setFull(true);
+  if (ev.target.closest("[data-unfull]")) return setFull(false);
   const dc = ev.target.closest("[data-doc]");
   if (dc) return openDoc(dc.dataset.doc, dc.dataset.base);
   const o = ev.target.closest("[data-open]");
@@ -4402,6 +4457,7 @@ function onEscape() {
   else if (S.ownerMenu) setOwnerMenu(null);
   else if (S.prioPick) setPrioPick(null);
   else if (S.statePick) setStatePick(null);
+  else if (S.full) setFull(false);
   else if (S.sel) closeSheet();
   else if (S.ds) closeDs();
   else if (document.activeElement === $("q")) setSearch(false);

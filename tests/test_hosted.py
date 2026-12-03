@@ -174,12 +174,12 @@ class HostedPage(unittest.TestCase):
         self.assertIn('src="blob:text/html|', sheet)
         self.assertNotIn("Open in a new tab", sheet)
 
-    def test_a_mock_a_bundled_document_names_links_to_the_bundle_without_a_request(self):
+    def test_a_mock_a_bundled_document_names_opens_in_the_page_without_a_request(self):
         files = {**SNAPSHOT["files"], "spec/x.md": {"text": "# Spec heading\nSee `mock/a.html` and `mock/gone.html`."}}
         output = self.page(source={**SNAPSHOT, "files": files}, location={"hash": "#M1/doc/spec/x.md"})
         sheet = unescape(" ".join(output))
-        self.assertIn('href="blob:text/html|', sheet)
-        self.assertIn("Not built yet", sheet)
+        self.assertIn('href="#M1/doc/mock/a.html"', sheet)
+        self.assertRegex(sheet, r'<span class="mocklink missing" data-desk title="Not in this snapshot: open it on the localhost Podium">[^<]*(<code>)?mock/gone\.html')
         self.assertEqual(line(output, "FETCHED"), [])
 
     def test_a_document_in_the_bundle_opens_from_it(self):

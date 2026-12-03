@@ -947,6 +947,24 @@ class Documents(SyncCase):
         self.assertRegex(sync.pull(b), r"^PULLED ")
         self.assertEqual(self.read(os.path.join(b.dir, "api", "us4.html")), "<p>cta</p>\n")
 
+    def test_a_milestone_mock_outside_the_mock_folder_is_uploaded_by_its_owner(self):
+        a = self.as_("ann", self.machine("a"))
+        self.write(os.path.join(a.dir, "render-m5", "index.html"), "<p>mock</p>\n")
+        self.refer(a, owner="ann", mock={"path": "render-m5/index.html"})
+        self.assertIn((("M1"), "render-m5/index.html", "run", "mock"), sync.own_references(a, a.data))
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertIn("podium/render-m5/index.html", self.remote_files())
+
+    def test_an_epic_mock_is_listed_without_a_milestone(self):
+        data = {"epics": [{"id": "e", "mock": {"path": "render/index.html"}, "milestones": []}]}
+        self.assertEqual(sync.references(data), [(None, "render/index.html", "run", "mock")])
+
+    def test_a_mock_path_through_a_parent_folder_or_a_url_is_not_listed(self):
+        mocks = ["../x.html", "a/../b.html", "https://x/y"]
+        data = {"epics": [{"id": "e", "mock": {"path": mocks[0]},
+                           "milestones": [{"id": f"M{i}", "mock": {"path": p}} for i, p in enumerate(mocks[1:])]}]}
+        self.assertEqual(sync.references(data), [])
+
     def test_a_save_uploads_only_the_documents_of_this_persons_milestones_plus_the_epic_and_quest_ones(self):
         a = self.as_("ann", self.machine("a"))
         for name in ("local.html", "mine.html", "epic.html", "quest.html", "epic-artifact.html"):
