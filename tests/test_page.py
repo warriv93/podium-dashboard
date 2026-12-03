@@ -2340,6 +2340,12 @@ class HostileRun(unittest.TestCase):
                 for kind in expected:
                     self.assertTrue(any(c.split("/")[1].split("?")[0] == kind and "M4@us2" in c for c in calls), kind)
 
+    def test_the_map_shows_a_card_for_each_of_two_milestones_with_an_id(self):
+        self.maps(two_milestones_holding("M4", False), probe='$("map").innerHTML')
+        cards = self.probe()
+        self.assertIn('data-open="M4@e1"', cards)
+        self.assertIn('data-open="M4@us2"', cards)
+
     def test_every_request_a_card_makes_for_an_id_held_once_is_as_it_was(self):
         for building in (False, True):
             with self.subTest(building=building):

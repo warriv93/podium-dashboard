@@ -1733,8 +1733,8 @@ function runOrder(list) {
   const group = (m) => ({ __proto__: null, done: 0, moved: 0, working: 1, dropped: 3 }[m.status] ?? 2);
   const out = [], seen = new Set();
   const visit = (m) => {
-    if (seen.has(m.id)) return;
-    seen.add(m.id);
+    if (seen.has(m)) return;
+    seen.add(m);
     (m.deps || []).map((d) => moveChain(String(d), by).at(-1)).filter((d) => by[d]).forEach((d) => visit(by[d]));
     out.push(m);
   };
@@ -2150,8 +2150,8 @@ function renderFull() {
   $("page-title").innerHTML = P.project.quest ? questTile(P) + questWrap(P.project.quest, wrapMs(P), new Date()) : "";
   const m = $("map");
   const all = dict(P.epics.flatMap((E) => E.milestones || []).map((x) => [x.id, x]));
-  const lane = dict(P.epics.flatMap((E, i) => (E.milestones || []).map((x) => [x.id, i])));
-  const listed = runOrder(Object.values(all));
+  const lane = new Map(P.epics.flatMap((E, i) => (E.milestones || []).map((x) => [x, i])));
+  const listed = runOrder(msList());
   const order = listed.filter((x) => !isResearch(x)), research = listed.filter(isResearch);
   const cols = `${P.epics.map((E) => `minmax(${colOf(E)[0]}px, ${colOf(E)[1]}fr)`).join(" ")}`;
   const head = `${P.epics.map((E) => {
@@ -2173,9 +2173,9 @@ function renderFull() {
   const decs = decisionMap();
   const strips = P.epics.map((E) => decisionStrip(E, decs, all));
   const drow = strips.some(Boolean) ? strips.map((x) => `<div class="fdrow">${x}</div>`).join("") : "";
-  const rrow = research.length ? `${P.epics.map((E, c) => `<div class="fres">${research.filter((x) => lane[x.id] === c && !hidesMs(x)).map((x) => fullMs(x, all)).join("")}</div>`).join("")}` : "";
+  const rrow = research.length ? `${P.epics.map((E, c) => `<div class="fres">${research.filter((x) => lane.get(x) === c && !hidesMs(x)).map((x) => fullMs(x, all)).join("")}</div>`).join("")}` : "";
   const card = (x) => `${x === order[next] && next > 0 ? `<div class="fnext">Up next</div>` : ""}${fullMs(x, all)}`;
-  const rows = P.epics.map((E, c) => `<div class="fcol" data-lane="${c}">${sortCards(order.filter((x) => lane[x.id] === c && !hidesMs(x)), all).map(card).join("")}</div><!--fcol-->`).join("");
+  const rows = P.epics.map((E, c) => `<div class="fcol" data-lane="${c}">${sortCards(order.filter((x) => lane.get(x) === c && !hidesMs(x)), all).map(card).join("")}</div><!--fcol-->`).join("");
   const min = 12 + P.epics.reduce((n, E) => n + colOf(E)[0] + 20, 0);
   m.innerHTML = `<div class="full"${S.collapsed ? " data-collapsed" : ""} style="grid-template-columns:${cols};min-width:${min}px">${head}${drow}${rrow}${rows}</div>`;
   requestAnimationFrame(drawLines);
