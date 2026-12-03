@@ -58,7 +58,7 @@ from podium_dashboard.files import watched, write_atomic
 from podium_dashboard.human import availability
 from podium_dashboard.plugins import paseo
 from podium_dashboard.server import load_podium, load_run, report_of, run_dir
-from podium_dashboard.state import duplicate_lines, podium_dir, request_tail
+from podium_dashboard.state import Ambiguous, NotFound, duplicate_lines, find_milestone, podium_dir, request_tail
 
 SYNC_EVERY = 60
 REPORT_CHECK_EVERY = 600
@@ -130,11 +130,17 @@ def fresh(folder):
 
 
 def built_here(root, path):
-    """Whether a progress file's story is of a milestone the run has, with no owner or this person."""
+    """Whether a progress file's story is of a milestone the run has (any one holding its id), with no owner or this
+    person."""
     p = load_podium(root)
     mid = os.path.basename(os.path.dirname(path))
-    found = next((m for m in p.milestones() if m.get("id") == mid), None) if p else None
-    return found is not None and (not found.get("owner") or found.get("owner") == p.me)
+    try:
+        found = [find_milestone(p.data, mid)] if p else []
+    except Ambiguous as e:
+        found = [m for _, m in e.matches]
+    except NotFound:
+        found = []
+    return any(not m.get("owner") or m.get("owner") == p.me for m in found)
 
 
 def news(path, offsets, seen, mine):

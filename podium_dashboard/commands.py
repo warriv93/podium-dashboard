@@ -9,8 +9,8 @@ import sys
 from podium_dashboard import human, sync
 from podium_dashboard.files import git_argv
 from podium_dashboard.human import availability, day_set, human_hours, human_line, me, write_human
-from podium_dashboard.state import (NOW, STAGES, assign, building, duplicate_lines, next_id, pairs, queued_requests,
-                                   refuse_new_duplicates, valid_id)
+from podium_dashboard.state import (NOW, STAGES, Ambiguous, NotFound, assign, building, duplicate_lines, find_milestone,
+                                   next_id, pairs, queued_requests, ref_of, refuse_new_duplicates, valid_id)
 
 PERSONAL = ("active", "needsYou")
 MOVE_USAGE = "move <milestone> --to <target> [--pattern <slug>]"
@@ -69,6 +69,18 @@ def waiting(p, m):
     return f" · going ahead without {ids}" if m.get("waitsForAck") is True else f" · waiting for {ids}"
 
 
+def shown_milestones(p, named):
+    """The milestones status details: the named one, else the active one (each of them while several hold its id) and
+    every other one building."""
+    if named:
+        return [p.milestone(named)]
+    try:
+        active = [p.milestone()] if p.active().get("milestone") else []
+    except Ambiguous as e:
+        active = [m for _, m in e.matches]
+    return list({id(m): m for m in active + [m for m in p.milestones() if building(m)]}.values())
+
+
 def cmd_status(p, args):
     all_ = "--all" in args
     named = option(args, "--milestone")
@@ -98,10 +110,8 @@ def cmd_status(p, args):
             for m in ms:
                 print(f"  {m['id']} {m.get('status')} {m.get('phase', '')} {m.get('title', '')}"
                       f" ({len(m.get('stories', []))} stories){owned(m)}{waiting(p, m)}")
-    shown = [named] if named else [act.get("milestone")] + [m["id"] for m in p.milestones() if building(m)]
-    for mid in dict.fromkeys(x for x in shown if x):
-        m = p.milestone(mid)
-        print(f"\n{m['id']} {m.get('title', '')} · {m.get('status')} · phase {m.get('phase')} · branch {m.get('branch', '-')}"
+    for m in shown_milestones(p, named):
+        print(f"\n{ref_of(d, m)} {m.get('title', '')} · {m.get('status')} · phase {m.get('phase')} · branch {m.get('branch', '-')}"
               f" · buildAll {'on' if m.get('buildAll') else 'off'}{owned(m)}{waiting(p, m)}")
         for name, r in (m.get("repos") or {}).items():
             pr = r.get("pr")
@@ -234,7 +244,10 @@ def cmd_move(p, args):
     if str(m["id"]) in move_chain({str(x.get("id")): x for x in p.milestones()}, str(target["id"])):
         sys.exit(f"podium: {target['id']} is moved into {m['id']}: moving {m['id']} into it makes a cycle")
     if m.get("status") == "moved":
-        before = next((x for x in p.milestones() if x.get("id") == m.get("movedTo")), {})
+        try:
+            before = find_milestone(p.data, m.get("movedTo"))
+        except NotFound:
+            before = {}
         if isinstance(before.get("includes"), list):
             before["includes"] = [x for x in before["includes"] if x != m["id"]]
     m["status"], m["movedTo"] = "moved", target["id"]
@@ -383,15 +396,15 @@ def take(p, item_id, find, kind="milestone", force=False):
     if p.synced():
         sync.pull(p)
     item = find(item_id)
-    item_id, owner = item["id"], item.get("owner")
+    owner = item.get("owner")
     if owner and owner != p.me and not force:
-        refuse(item_id, owner, kind)
+        refuse(item["id"], owner, kind)
     if owner != p.me:
         item["owner"] = p.me
         p.save()
         if p.synced():
             claimed_first(p, item_id, find, kind)
-    return item_id, owner
+    return item["id"], owner
 
 
 def claim_milestone(p, milestone_id, force=False):
@@ -533,7 +546,7 @@ def story_target(p, args):
         sys.exit("which story? pass [<milestone>/]<story>, or set PODIUM_STORY")
     mid, _, sid = target.rpartition("/")
     if not mid:
-        mid = next((m["id"] for m in p.milestones() for s in m.get("stories", [])
+        mid = next((ref_of(p.data, m) for m in p.milestones() for s in m.get("stories", [])
                     if s.get("id") == sid and s.get("status") in ("working", "approval")), None)
     m, s = p.story(sid, mid or None)
     return m, s, rest

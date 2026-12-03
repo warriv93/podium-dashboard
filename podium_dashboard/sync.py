@@ -43,7 +43,8 @@ from podium_dashboard.merge import DuplicateIds, rebase
 from podium_dashboard.state import person_of, watcher_running
 
 ALWAYS_MAJOR = {"finding", "finding-resolved", "reviewed"}
-MAJOR = {"status", "grilled", "failed", "landed", "settled", "owner", "moved", "decision", "decision-closed", *ALWAYS_MAJOR}
+MAJOR = {"status", "grilled", "failed", "landed", "settled", "owner", "moved", "decision", "decision-closed", "added", "removed",
+         "renumbered", *ALWAYS_MAJOR}
 MAJOR_PHASES = {"spec", "architecture", "build"}
 REMOTE = "origin"
 MACHINE = ("enabled", "remote", "ref", "include", "exclude")

@@ -13,6 +13,10 @@ TARGETS
     milestone:<id>     a milestone; `milestone:` alone is the active one
     <story>            a story of the active milestone
     <milestone>/<story>   a story of any milestone: two can build at once
+A milestone id, in a target, an argument, --milestone or active.milestone, may be
+<id>@<epic>: the milestone with that id in that epic. While two milestones hold
+an id, the plain id exits 1 and writes nothing:
+    AMBIGUOUS M4: M4@us1 "<title>" (<owner>), M4@us2 "<title>" (<owner>); name one as milestone:M4@us2
 
 COMMANDS
     status [--all] [--milestone ID]
@@ -49,6 +53,33 @@ COMMANDS
         The next milestone id no epic holds, as `M64`: one past the highest
         number of any milestone id with the prefix, M or research R, which share
         one sequence. Read-only.
+    add <epic> '<json>' [--prefix R]
+        Append the milestone the JSON describes to the epic under the next free
+        id (as next-id picks it), pulling first when the run syncs, with an
+        `added` event. Prints only the id, as `M31`. JSON carrying an id, or an
+        unknown epic, exits 1 and writes nothing.
+    doctor [--fix]
+        What is broken in the run, one line each: DUPLICATE, MISSING (a
+        reference naming no milestone), PR-DRIFT, PR-NO-EVENT and UNKNOWN-KEY,
+        then exit 1; a clean run prints `OK`. --fix heals what is safe and
+        prints only `FIXED <what>` per fix and `LEFT <finding>: <why>` per one a
+        person must settle; nothing on a clean run.
+    renumber <milestone> [<new id>] [--force]
+        Give the milestone the new id, else the next free one: its deps,
+        waitsFor, movedTo, includes, active (top level and per person),
+        decision affects and handoffs.json keys follow, and its id-named files
+        in the run dir (stories/<id>/, *-<id>.md, spec/<id>/, ...) move, with
+        the podium.json paths naming them. Appends a `renumbered` event and
+        prints `RENUMBERED <old>@<epic> -> <new> (<n> files)`.
+    rm <milestone> [--force]
+        Take the milestone out of the run, leaving its files on disk. Refused
+        (exit 1, naming each) while anything references it, unless --force,
+        which strips those references. Appends a `removed` event and prints
+        `REMOVED <id>@<epic>`.
+        renumber and rm exit 1 and change nothing for a taken id, a file at a
+        destination, or a live milestone: one with a repos/<id>/ folder or a
+        story's progress file; --force passes only a done milestone's
+        progress files.
     ready [--milestone ID]
         The active (or named) milestone's ready story ids, space-separated. A story
         the user handed off to a session of their own (handoffs.json) is never ready.
@@ -258,7 +289,8 @@ import importlib
 import os
 import sys
 
-from podium_dashboard import __version__, artifact, decisions, extension, findings, ports, sync, tokens, update
+from podium_dashboard import (__version__, allocate, artifact, decisions, doctor, extension, findings, ports, renumber, sync,
+                              tokens, update)
 from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, cmd_claim, cmd_get, cmd_hours, cmd_human,
                                        cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
                                        cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
@@ -266,7 +298,8 @@ from podium_dashboard.plugins import asana
 from podium_dashboard.state import Podium, find_run
 
 COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_batch, "ready": cmd_ready,
-            "next-id": cmd_next_id,
+            "next-id": cmd_next_id, "add": allocate.cmd_add, "doctor": doctor.cmd_doctor, "rm": renumber.cmd_rm,
+            "renumber": renumber.cmd_renumber,
             "ls": cmd_ls, "human": cmd_human, "hours": cmd_hours, "assume": cmd_assume, "assumptions": cmd_assumptions,
             "settle": cmd_settle, "move": cmd_move, "log": cmd_log, "requests": cmd_requests, "init": cmd_init,
             "sync": sync.cmd_sync, "whoami": cmd_whoami, "claim": cmd_claim, "release": cmd_release,
@@ -332,16 +365,17 @@ def main(argv=None):
     if not root and verb != "init":
         fail("no run dir at or above here: pass --dir <run dir>, or set PODIUM_DIR")
     p = Podium(root or os.curdir)
-    if verb in COMMANDS:
-        COMMANDS[verb](p, args)
-        sync.autosave(p)
-        return
-    module, why = extension.load(p)
-    if why:
-        fail(why)
-    command = extension.commands(module).get(verb)
+    command = COMMANDS.get(verb)
+    if not command:
+        module, why = extension.load(p)
+        if why:
+            fail(why)
+        command = extension.commands(module).get(verb)
     if not command:
         fail(f"unknown command {verb!r}; `podium` lists them")
-    command(p, args)
+    try:
+        command(p, args)
+    except LookupError as e:
+        sys.exit(str(e))
     sync.autosave(p)
 

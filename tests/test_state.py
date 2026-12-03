@@ -4,6 +4,7 @@ and the lock and rebase every write goes through.
 Each test builds a run in a temp dir: a git repo `api` with a feature worktree, and a feature folder holding
 podium/podium.json, and runs `python3 -m podium_dashboard` on it.
 """
+import ast
 import io
 import json
 import os
@@ -166,7 +167,7 @@ class DuplicateIds(Run):
     def test_a_run_that_already_holds_a_duplicate_can_still_be_written_and_fixed(self):
         self.data["epics"][1]["milestones"].append({"id": "M1", "status": "todo"})
         self.write()
-        self.podium("set", "milestone:M1", "note=x")
+        self.podium("set", "milestone:M1@e", "note=x")
         self.podium("set", "epic:f", 'milestones=[{"id": "R2", "status": "todo"}]')
         self.assertEqual(state.duplicate_lines(self.state()), [])
 
@@ -535,6 +536,129 @@ class Requests(Run):
             json.dump({"requestsSeen": 9999}, f)
         self.queue({"action": "assign", "story": "S1"})
         self.assertEqual(self.podium("requests").splitlines(), ["LIST assign S1"])
+
+
+TWO_M4 = {"active": {"epic": "us1", "milestone": "M4"},
+          "epics": [{"id": "us1", "milestones": [{"id": "M3", "title": "Setup"},
+                                                 {"id": "M4", "title": "Login", "owner": "simon",
+                                                  "stories": [{"id": "S1", "status": "todo"}]}]},
+                    {"id": "us2", "milestones": [{"id": "M4", "title": "Logout", "owner": "moa",
+                                                  "stories": [{"id": "S1", "status": "todo"}]}]}]}
+AMBIGUOUS_M4 = 'AMBIGUOUS M4: M4@us1 "Login" (simon), M4@us2 "Logout" (moa); name one as milestone:M4@us2'
+
+
+class Refs(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads(json.dumps(TWO_M4))
+        self.us1, self.us2 = self.data["epics"][0]["milestones"][1], self.data["epics"][1]["milestones"][0]
+
+    def podium(self, data):
+        tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        os.makedirs(os.path.join(tmp, "podium"))
+        with open(os.path.join(tmp, "podium", "podium.json"), "w") as f:
+            json.dump(data, f)
+        return state.Podium(tmp)
+
+    def test_split_ref_splits_the_epic_off_at_the_last_at_sign(self):
+        self.assertEqual(state.split_ref("M4"), ("M4", None))
+        self.assertEqual(state.split_ref("M4@us2"), ("M4", "us2"))
+        self.assertEqual(state.split_ref("M4@a@b"), ("M4@a", "b"))
+
+    def test_finds_the_one_milestone_holding_an_id(self):
+        self.assertIs(state.find_milestone(self.data, "M3"), self.data["epics"][0]["milestones"][0])
+
+    def test_no_match_raises_not_found_with_the_text_it_always_had(self):
+        for ref, text in (("M9", "no milestone 'M9'"), ("M3@us2", "no milestone 'M3@us2'"), (None, "no active milestone")):
+            with self.assertRaises(state.NotFound) as caught:
+                state.find_milestone(self.data, ref)
+            self.assertEqual(str(caught.exception), text)
+            self.assertIsInstance(caught.exception, LookupError)
+
+    def test_two_matches_raise_ambiguous_naming_each_epic_title_and_owner(self):
+        with self.assertRaises(state.Ambiguous) as caught:
+            state.find_milestone(self.data, "M4")
+        self.assertEqual(str(caught.exception), AMBIGUOUS_M4)
+        self.assertEqual(caught.exception.matches, [("us1", self.us1), ("us2", self.us2)])
+        self.assertIsInstance(caught.exception, LookupError)
+
+    def test_an_ambiguous_match_without_title_or_owner_says_so(self):
+        del self.us1["title"], self.us1["owner"]
+        with self.assertRaises(state.Ambiguous) as caught:
+            state.find_milestone(self.data, "M4")
+        self.assertTrue(str(caught.exception).startswith('AMBIGUOUS M4: M4@us1 "" (-), M4@us2'))
+
+    def test_the_epic_narrows_the_match_to_one(self):
+        self.assertIs(state.find_milestone(self.data, "M4@us2"), self.us2)
+        self.assertIs(state.find_milestone(self.data, "M4@us1"), self.us1)
+
+    def test_ref_of_is_the_plain_id_unless_another_milestone_holds_it(self):
+        self.assertEqual(state.ref_of(self.data, self.data["epics"][0]["milestones"][0]), "M3")
+        self.assertEqual((state.ref_of(self.data, self.us1), state.ref_of(self.data, self.us2)), ("M4@us1", "M4@us2"))
+
+    def test_podium_milestone_story_and_resolve_take_a_ref(self):
+        p = self.podium(self.data)
+        self.assertEqual(p.milestone("M4@us2")["title"], "Logout")
+        m, s = p.story("S1", "M4@us2")
+        self.assertEqual((m["title"], s["id"]), ("Logout", "S1"))
+        obj, mid, sid = p.resolve("M4@us2/S1")
+        self.assertEqual((obj["id"], mid, sid), ("S1", "M4@us2", "S1"))
+        self.assertIs(obj, p.data["epics"][1]["milestones"][0]["stories"][0])
+        obj, mid, sid = p.resolve("milestone:M4@us1")
+        self.assertEqual((obj["title"], mid, sid), ("Login", "M4@us1", None))
+        self.assertEqual(p.resolve("milestone:M3")[1], "M3")
+
+    def test_an_active_milestone_may_hold_a_ref(self):
+        self.data["active"]["milestone"] = "M4@us2"
+        p = self.podium(self.data)
+        self.assertEqual(p.milestone()["title"], "Logout")
+        self.assertEqual(p.resolve("S1")[1], "M4@us2")
+
+    def test_an_ambiguous_active_milestone_raises(self):
+        p = self.podium(self.data)
+        with self.assertRaises(state.Ambiguous):
+            p.milestone()
+        with self.assertRaises(state.Ambiguous):
+            p.resolve("S1")
+
+
+class References(unittest.TestCase):
+    def test_lists_every_place_in_the_run_that_names_a_milestone(self):
+        from podium_dashboard import renumber
+        data = {"active": {"milestone": "M4"},
+                "people": {"moa": {"active": {"milestone": "M4@us2"}}, "ann": {"active": {"milestone": "M3"}}},
+                "decisions": [{"id": "D1", "affects": ["login", "M4"]}, {"id": "D2", "affects": ["M3"]}],
+                "epics": [{"id": "us1", "milestones": [
+                    {"id": "M3", "deps": ["M4"], "waitsFor": [{"milestone": "M4", "reason": "r"}], "status": "moved",
+                     "movedTo": "M4", "stories": [{"id": "S1", "deps": ["M4"]}]},
+                    {"id": "M4", "includes": ["M3"], "deps": ["M3"]},
+                    {"id": "M5", "includes": ["M2", "M4"], "waitsFor": [{"milestone": "M3"}]}]}]}
+        found = renumber.references(data, "M4")
+        self.assertEqual([path for path, _ in found], [
+            ("active", "milestone"), ("people", "moa", "active", "milestone"),
+            ("epics", 0, "milestones", 0, "deps", 0), ("epics", 0, "milestones", 0, "waitsFor", 0, "milestone"),
+            ("epics", 0, "milestones", 0, "movedTo"), ("epics", 0, "milestones", 2, "includes", 1),
+            ("decisions", 0, "affects", 1)])
+        self.assertEqual([holder for _, holder in found], ["active", "people.moa", "M3", "M3", "M3", "M5", "D1"])
+        self.assertEqual(renumber.references(data, "M9"), [])
+        self.assertEqual(renumber.references({}, "M4"), [])
+
+
+class Boundaries(unittest.TestCase):
+    def imports(self, name):
+        with open(os.path.join(ROOT, "podium_dashboard", f"{name}.py")) as f:
+            tree = ast.parse(f.read())
+        names = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names |= {a.name.rsplit(".", 1)[-1] for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                names |= {(node.module or "").rsplit(".", 1)[-1]} | {a.name for a in node.names}
+        return names
+
+    def test_the_state_core_sits_below_the_repair_verbs_and_sync(self):
+        self.assertEqual(self.imports("state") & {"renumber", "allocate", "doctor", "sync"}, set())
+        self.assertEqual(self.imports("renumber") & {"sync", "doctor"}, set())
 
 
 if __name__ == "__main__":

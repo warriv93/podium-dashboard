@@ -114,10 +114,9 @@ class Podium:
     def adopt_build_all(self):
         """Build-all is per milestone: a top-level `buildAll` becomes the active milestone's (none: it is dropped)."""
         if "buildAll" in self.data:
-            flag, mid = self.data.pop("buildAll"), self.active().get("milestone")
-            for m in self.milestones():
-                if m.get("id") == mid:
-                    m["buildAll"] = flag
+            flag = self.data.pop("buildAll")
+            with contextlib.suppress(LookupError):
+                find_milestone(self.data, self.active().get("milestone"))["buildAll"] = flag
 
     def adopt_later(self):
         """Parked and later are one state: a parked milestone is later."""
@@ -218,22 +217,19 @@ class Podium:
     def milestones(self):
         return [m for e in self.epics() for m in e.get("milestones", [])]
 
-    def milestone(self, mid=None):
-        mid = mid or self.active().get("milestone")
-        m = next((m for m in self.milestones() if m.get("id") == mid), None)
-        if not m:
-            sys.exit(f"no milestone {mid!r}" if mid else "no active milestone")
-        return m
+    def milestone(self, ref=None):
+        """The milestone `ref` (`<id>` or `<id>@<epic>`, else the active one) names; raises NotFound or Ambiguous."""
+        return find_milestone(self.data, ref or self.active().get("milestone"))
 
-    def story(self, sid, mid=None):
-        m = self.milestone(mid)
+    def story(self, sid, ref=None):
+        m = self.milestone(ref)
         s = next((s for s in m.get("stories", []) if s.get("id") == sid), None)
         if not s:
             sys.exit(f"no story {sid!r} in {m['id']}")
         return m, s
 
     def resolve(self, target):
-        """(object, milestone id, story id) for a target."""
+        """(object, milestone ref, story id) for a target."""
         if target == ".":
             return self.data, self.active().get("milestone"), None
         if target == "me":
@@ -245,10 +241,10 @@ class Podium:
             return e, None, None
         if target.startswith("milestone:"):
             m = self.milestone(target[10:] or None)
-            return m, m["id"], None
-        mid, _, sid = target.rpartition("/")
-        m, s = self.story(sid, mid or None)
-        return s, m["id"], s["id"]
+            return m, ref_of(self.data, m), None
+        ref, _, sid = target.rpartition("/")
+        m, s = self.story(sid, ref or None)
+        return s, ref_of(self.data, m), s["id"]
 
     def handed_off(self, m):
         """Ids of m's stories the user took to a session of their own (handoffs.json, the Podium's copy button)."""
@@ -276,13 +272,66 @@ def rebased(base, mine, theirs):
 def milestone_homes(data):
     """{milestone id: [the id of each epic holding a milestone with it, in run order]} of a podium.json's data."""
     homes = {}
+    for epic, m in homed_milestones(data):
+        if isinstance(m.get("id"), str) and m["id"]:
+            homes.setdefault(m["id"], []).append(epic)
+    return homes
+
+
+def split_ref(ref):
+    """(id, epic or None) of a milestone ref, `<id>` or `<id>@<epic>`."""
+    mid, at, epic = ref.rpartition("@")
+    return (mid, epic) if at else (ref, None)
+
+
+class NotFound(LookupError):
+    def __init__(self, ref):
+        super().__init__(ref)
+        self.ref = ref
+
+    def __str__(self):
+        return f"no milestone {self.ref!r}" if self.ref else "no active milestone"
+
+
+class Ambiguous(LookupError):
+    def __init__(self, mid, matches):
+        super().__init__(mid, matches)
+        self.id, self.matches = mid, matches
+
+    def __str__(self):
+        named = ", ".join(f'{self.id}@{epic} "{m.get("title") or ""}" ({m.get("owner") or "-"})' for epic, m in self.matches)
+        return f"AMBIGUOUS {self.id}: {named}; name one as milestone:{self.id}@{self.matches[-1][0]}"
+
+
+def homed_milestones(data):
+    """[(epic id, milestone)] of a podium.json's data, in run order."""
     epics = data.get("epics") if isinstance(data, dict) else None
+    out = []
     for e in epics if isinstance(epics, list) else []:
         milestones = e.get("milestones") if isinstance(e, dict) else None
-        for m in milestones if isinstance(milestones, list) else []:
-            if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]:
-                homes.setdefault(m["id"], []).append(str(e.get("id")))
-    return homes
+        out += [(str(e.get("id")), m) for m in (milestones if isinstance(milestones, list) else []) if isinstance(m, dict)]
+    return out
+
+
+def find_milestone(data, ref):
+    """The one milestone `ref` names: `<id>`, or `<id>@<epic>` for the one in that epic. Raises NotFound when none
+    does and Ambiguous when several do."""
+    if not ref:
+        raise NotFound(ref)
+    mid, epic = split_ref(ref)
+    matches = [(e, m) for e, m in homed_milestones(data) if m.get("id") == mid and epic in (None, e)]
+    if not matches:
+        raise NotFound(ref)
+    if len(matches) > 1:
+        raise Ambiguous(mid, matches)
+    return matches[0][1]
+
+
+def ref_of(data, m):
+    """The shortest ref naming milestone `m`: its id, with `@<epic>` while another milestone holds that id."""
+    homes = [e for e, x in homed_milestones(data) if x.get("id") == m.get("id")]
+    here = next((e for e, x in homed_milestones(data) if x is m), None)
+    return f"{m['id']}@{here}" if len(homes) > 1 and here is not None else m.get("id")
 
 
 def duplicate_lines(data):

@@ -334,6 +334,70 @@ class StatusWaiting(Cli):
         self.assertTrue(all(line.endswith(" · waiting for M10, ['x']") for line in lines), lines)
 
 
+TWO_M4 = {"project": {"title": "T"}, "active": {"epic": "us1", "milestone": "M4"},
+          "epics": [{"id": "us1", "milestones": [{"id": "M4", "title": "Login", "owner": "simon", "status": "working",
+                                                  "stories": [{"id": "S1", "status": "todo", "deps": []}]}]},
+                    {"id": "us2", "milestones": [{"id": "M4", "title": "Logout", "owner": "moa", "status": "working",
+                                                  "stories": [{"id": "S1", "status": "todo", "deps": []},
+                                                              {"id": "S2", "status": "todo", "deps": ["S1"]}]}]}]}
+AMBIGUOUS_M4 = 'AMBIGUOUS M4: M4@us1 "Login" (simon), M4@us2 "Logout" (moa); name one as milestone:M4@us2'
+
+
+class Refs(Cli):
+    def setUp(self):
+        super().setUp()
+        self.run = self.run_at(os.path.join(self.tmp, "run"), TWO_M4)
+        self.env["PODIUM_ME"] = "moa"
+
+    def files(self):
+        folder = os.path.join(self.run, "podium")
+        return {name: open(os.path.join(folder, name)).read() for name in sorted(os.listdir(folder))
+                if os.path.isfile(os.path.join(folder, name))}
+
+    def ambiguous(self, *args):
+        before = self.files()
+        self.assertEqual(self.podium("--dir", self.run, *args, code=1).stderr.strip(), AMBIGUOUS_M4)
+        self.assertEqual(self.files(), before)
+
+    def us2(self):
+        return self.state(self.run)["epics"][1]["milestones"][0]
+
+    def test_setting_a_milestone_two_hold_names_both_and_writes_nothing(self):
+        self.ambiguous("set", "milestone:M4", "status=done", "--event", "landed")
+
+    def test_the_epic_picks_one(self):
+        self.podium("--dir", self.run, "set", "milestone:M4@us2", "status=done")
+        self.assertEqual([m["status"] for e in self.state(self.run)["epics"] for m in e["milestones"]], ["working", "done"])
+        self.podium("--dir", self.run, "set", "M4@us2/S1", "status=done")
+        self.assertEqual(self.us2()["stories"][0]["status"], "done")
+        self.assertEqual(self.state(self.run)["epics"][0]["milestones"][0]["stories"][0]["status"], "todo")
+
+    def test_a_missing_milestone_says_so_as_before(self):
+        self.assertEqual(self.podium("--dir", self.run, "get", "milestone:M9", code=1).stderr.strip(), "no milestone 'M9'")
+
+    def test_an_extension_command_asking_for_a_milestone_two_hold_names_both(self):
+        with open(os.path.join(self.tmp, "ext.py"), "w") as f:
+            f.write("COMMANDS = {'title': lambda p, args: print(p.milestone(args[0])['title'])}\n")
+        self.run_at(self.run, {**TWO_M4, "orchestrator": {"name": "n", "command": "/n", "extension": "../../ext.py"}})
+        self.ambiguous("title", "M4")
+        self.assertEqual(self.podium("--dir", self.run, "title", "M4@us2").stdout, "Logout\n")
+
+    def test_every_verb_taking_a_milestone_names_both_and_takes_a_ref(self):
+        for verb in (["claim", "{}"], ["ready", "--milestone", "{}"], ["ls", "stories", "--milestone", "{}"],
+                     ["log", "{}/S1", "STARTED", "go"], ["release", "{}"]):
+            with self.subTest(verb=verb[0]):
+                self.ambiguous(*[a.format("M4") for a in verb])
+                self.podium("--dir", self.run, *[a.format("M4@us2") for a in verb])
+        self.assertEqual(self.podium("--dir", self.run, "ls", "stories", "--milestone", "M4@us2").stdout,
+                         "S1 todo\nS2 todo deps=S1\n")
+        self.assertEqual(self.us2().get("owner"), None)
+
+    def test_a_bare_verb_on_an_active_milestone_two_hold_names_both(self):
+        self.ambiguous("ready")
+        self.run_at(self.run, {**TWO_M4, "active": {"epic": "us2", "milestone": "M4@us2"}})
+        self.assertEqual(self.podium("--dir", self.run, "ready").stdout, "S1\n")
+
+
 if __name__ == "__main__":
     unittest.main()
 
