@@ -728,12 +728,16 @@ def flag(p, data, conflicts, unbased):
     """Add the conflicts ({file: the copy holding the other side}) and the files merged without a common save ({file:
     the copy holding this machine's}) to this person's needsYou in podium.json's `data`, after any reason already
     pending."""
-    person = person_of(data, p.me)
-    pending = person["needsYou"] if "needsYou" in person else data.get("needsYou")
-    reason = "; ".join(x for x in (
+    tell(data, p.me, "; ".join(x for x in (
         conflicts and f"sync conflict in {', '.join(f'{rel} (theirs in {copy})' for rel, copy in conflicts.items())}",
         unbased and "sync without a common save kept the remote's "
-                    f"{', '.join(f'{rel} (yours in {copy})' for rel, copy in unbased.items())}") if x)
+                    f"{', '.join(f'{rel} (yours in {copy})' for rel, copy in unbased.items())}") if x))
+
+
+def tell(data, name, reason):
+    """Add `reason` to the needsYou of person `name` in podium.json's `data`, after any reason already pending."""
+    person = person_of(data, name)
+    pending = person["needsYou"] if "needsYou" in person else data.get("needsYou")
     if reason in str(pending.get("reason") if isinstance(pending, dict) else pending):
         return
     if isinstance(pending, dict):
