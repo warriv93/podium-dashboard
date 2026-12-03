@@ -241,6 +241,12 @@ COMMANDS
         file Read in 2 sessions or more) and sequence (the same 3 consecutive tool
         calls in 2 sessions or more). Tokens are usage tokens; a tool result's are its
         characters / 4. --json prints the same as one object. Reads no run.
+    artifact build [--out <path>] [--budget <MiB>] | record <url> [--out <path>] | stale
+        build writes the page with the run's files inlined (default podium/artifact.html,
+        12 MiB): PUBLISH <path> Podium · <title> <new|changed> <bytes> left-out=<n>,
+        CURRENT <url>, OLDER <url> <publishedFrom> or TOOBIG <bytes> <budget>, the last
+        three with no file. record stores the publish of the last built page in
+        project.artifact with an `artifact` event; stale prints STALE-NEW once, then STALE, until the next record.
     init --name <name> --command </command> --extension <path to .py> [--phases a,b,c]
         Name the run's orchestrator and its extension module in podium.json's
         `orchestrator` block, creating podium/podium.json when absent.
@@ -252,7 +258,7 @@ import importlib
 import os
 import sys
 
-from podium_dashboard import __version__, decisions, extension, findings, ports, sync, tokens, update
+from podium_dashboard import __version__, artifact, decisions, extension, findings, ports, sync, tokens, update
 from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, cmd_claim, cmd_get, cmd_hours, cmd_human,
                                        cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
                                        cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
@@ -266,7 +272,7 @@ COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_b
             "sync": sync.cmd_sync, "whoami": cmd_whoami, "claim": cmd_claim, "release": cmd_release,
             "asana": asana.cmd_asana, "self-update": update.cmd_self_update, "tokens": tokens.cmd_tokens,
             "finding": findings.cmd_finding, "findings": findings.cmd_findings, "decision": decisions.cmd_decision,
-            "decisions": decisions.cmd_decisions, "ports": ports.cmd_ports}
+            "decisions": decisions.cmd_decisions, "ports": ports.cmd_ports, "artifact": artifact.cmd_artifact}
 SUBCOMMANDS = ("server", "watch")
 NO_PODIUM = {"hours", "human", "whoami", "ports", "self-update", "tokens"}
 

@@ -1,6 +1,8 @@
 "use strict";
 (() => {
-const ASSETS = "/podium-season/";
+const ASSETS = "/podium-season/", BUNDLED = globalThis.podiumSeasonAssets || {};
+const remembered = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const mmdd = (d) => `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const within = (d, from, to) => (from <= to ? mmdd(d) >= from && mmdd(d) <= to : mmdd(d) >= from || mmdd(d) <= to);
 const noon = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
@@ -93,7 +95,7 @@ if (typeof module === "object" && module.exports) {
 const forced = new URLSearchParams(location.search).get("season");
 const key = pick(new Date(), forced);
 if (!key) return;
-const season = SEASONS[key], cap = CAPS[season.cap], root = document.documentElement, snoozed = () => localStorage.getItem("podium-season-off") === snoozeKey(key, new Date());
+const season = SEASONS[key], cap = CAPS[season.cap], root = document.documentElement, snoozed = () => remembered("podium-season-off") === snoozeKey(key, new Date());
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden;
 const dark = () => root.dataset.theme === "dark" || (root.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
 
@@ -132,7 +134,7 @@ if (season.hatAt) wrap.lastElementChild.style.cssText = season.hatAt;
 const chip = Object.assign(document.createElement("span"), { className: "season-chip", textContent: chipFor(key, new Date()) });
 const toggle = Object.assign(document.createElement("button"), { className: "season-toggle", textContent: "❄" });
 document.querySelector(".topbar .brand .eyebrow").append(chip, toggle);
-toggle.onclick = () => { localStorage.setItem("podium-season-off", snoozed() ? "" : snoozeKey(key, new Date())); show(); };
+toggle.onclick = () => { remember("podium-season-off", snoozed() ? "" : snoozeKey(key, new Date())); show(); };
 
 const fx = Object.assign(document.createElement("canvas"), { id: "season-fx" }), back = Object.assign(document.createElement("div"), { id: "season-back" });
 const walker = Object.assign(document.createElement("div"), { id: "season-walker" });
@@ -176,9 +178,11 @@ function frame() {
   requestAnimationFrame(frame);
 }
 let pack = null;
-if (season.cap === "snow") document.head.append(Object.assign(document.createElement("script"), { src: `${ASSETS}snowpack.js`, onload: () => {
-  pack = window.podiumSnowpack({ selector: ".fepic", key: (el) => el.dataset.epicSheet, dark, on: () => !snoozed(), moving: () => !matchMedia("(prefers-reduced-motion: reduce)").matches });
-} }));
+const startSnowpack = () => { pack = window.podiumSnowpack({ selector: ".fepic", key: (el) => el.dataset.epicSheet, dark, on: () => !snoozed(), moving: () => !matchMedia("(prefers-reduced-motion: reduce)").matches }); };
+if (season.cap === "snow") {
+  if (window.podiumSnowpack) startSnowpack();
+  else document.head.append(Object.assign(document.createElement("script"), { src: `${ASSETS}snowpack.js`, onload: startSnowpack }));
+}
 addEventListener("resize", resize);
 resize();
 requestAnimationFrame(frame);
@@ -206,8 +210,8 @@ function firework(x, y) {
 
 let lottieReady, walking, playing;
 const loadLottie = () => (lottieReady ??= season.walker.svg ? Promise.resolve(null) : Promise.all([
-  new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"), { src: `${ASSETS}lottie_light.min.js`, onload: ok, onerror: fail }))),
-  fetch(`${ASSETS}${season.walker.lottie}`).then((r) => r.json()),
+  window.lottie || new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"), { src: `${ASSETS}lottie_light.min.js`, onload: ok, onerror: fail }))),
+  BUNDLED[season.walker.lottie] || fetch(`${ASSETS}${season.walker.lottie}`).then((r) => r.json()),
 ]).then(([, data]) => data));
 async function walk() {
   const w = season.walker;

@@ -100,6 +100,12 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size:
 @media (prefers-reduced-motion: reduce) { .restart { animation: none; } }
 .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--green-dot); }
 .live.off i { background: var(--red); }
+.snaplink, .leftout { font-size: 11.5px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-2); }
+.leftout summary { cursor: pointer; }
+.leftout ul { max-height: 40vh; overflow: auto; margin: 4px 0 0; padding: 6px 12px 6px 26px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.brand .eyebrow.snap { flex-wrap: wrap; align-items: baseline; row-gap: 2px; white-space: normal; overflow: visible; }
+.leftout[open] { flex-basis: 100%; }
+.eyebrow.snap .live { white-space: normal; overflow-wrap: anywhere; }
 .live.idle i { background: var(--amber-dot); }
 .human { display: inline-flex; align-items: center; gap: 2px; background: var(--gray-soft); border-radius: 999px; padding: 2px; font-size: 12px; white-space: nowrap; }
 .human button { border: 0; background: transparent; border-radius: 999px; padding: 4px 10px; cursor: pointer; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
@@ -1103,7 +1109,7 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
   <div class="topbar-inner">
     <svg class="logo" id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#1c1c1e"/></linearGradient><linearGradient id="lg-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2997ff"/><stop offset="1" stop-color="#0066d6"/></linearGradient><linearGradient id="lg-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb340"/><stop offset="1" stop-color="#f08c00"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg-tile)"/><rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/><rect x="20" y="17" width="6" height="26" rx="3" fill="#34c759"/><rect x="29" y="9" width="6" height="34" rx="3" fill="url(#lg-blue)"/><rect x="38" y="23" width="6" height="20" rx="3" fill="url(#lg-amber)"/><rect x="18" y="46" width="28" height="5" rx="1.5" fill="#f5f5f7"/><rect x="13" y="50.5" width="38" height="5" rx="1.5" fill="#fff"/></svg>
     <div class="brand">
-      <span class="eyebrow"><span>Podium</span><span class="live" id="live"><i></i><span>Live</span></span><button class="restart" id="restart" data-restart hidden title="The Podium's code changed after this server started, so its buttons can fail. Restart it to pick up the change; the run's state is on disk">↻ Restart to update</button></span>
+      <span class="eyebrow"><span>Podium</span><span class="live" id="live"><i></i><span>Live</span></span><a class="snaplink" id="snaplink" target="_blank" rel="noopener" hidden>Open the localhost Podium ↗</a><details class="leftout" id="leftout" hidden></details><button class="restart" id="restart" data-restart hidden title="The Podium's code changed after this server started, so its buttons can fail. Restart it to pick up the change; the run's state is on disk">↻ Restart to update</button></span>
       <div class="title-row"><h1 id="epic-title">Loading…</h1><span class="ownwrap" id="runs"></span></div>
       <div class="people" id="people" hidden></div>
     </div>
@@ -1192,7 +1198,8 @@ function phases() {
   return own.map((p) => (Array.isArray(p) ? [String(p[0]), String(p[1] ?? p[0])] : [String(p), known[p] || String(p).charAt(0).toUpperCase() + String(p).slice(1).replace(/[-_]/g, " ")]));
 }
 const maxAttempts = () => Number(S.project?.orchestrator?.maxAttempts) || 2;
-const orch = () => [S.info?.orchestrator, S.project?.orchestrator].find((o) => o?.command) || null;
+const canAct = () => !hosted;
+const orch = () => (hosted ? null : [S.info?.orchestrator, S.project?.orchestrator].find((o) => o?.command) || null);
 const orchCmd = () => orch()?.command || "";
 const SERVER_DOWN = "The Podium server didn't accept that: is it running? Start it with podium server --detach";
 const UNSTARTED = ["draft", "later"];
@@ -1321,7 +1328,6 @@ function vsc(path, base = "runDir") {
   if (!S.info || !path) return null;
   return "vscode://file" + encodeURI(`${S.info[base]}/${path}`.replace(/\/\.?\//g, "/"));
 }
-fetch("/info", { cache: "no-store" }).then((r) => r.json()).then(setInfo).catch(() => {});
 function setInfo(i) {
   const first = !S.info, meChanged = !first && i.me !== S.info.me, orchChanged = !first && JSON.stringify(i.orchestrator) !== JSON.stringify(S.info.orchestrator);
   const peopleChanged = first || JSON.stringify(i.people) !== JSON.stringify(S.info.people), runChanged = first || i.run !== S.info.run;
@@ -1339,11 +1345,46 @@ let lastInput = Date.now();
 ["pointermove", "pointerdown", "keydown", "wheel", "focus"].forEach((t) => addEventListener(t, () => (lastInput = Date.now()), { passive: true }));
 const present = () => document.visibilityState === "visible" && Date.now() - lastInput < 10 * 60000;
 const seen = () => ({ "X-Podium-Visible": present() ? "1" : "0" });
-async function getText(path) {
-  const r = await fetch(path, { cache: "no-store", headers: seen() });
-  if (!r.ok) throw new Error(r.status);
-  return r.text();
+const BAKED_SOURCE = null;
+const failure = (reason) => Object.assign(new Error(reason), { reason });
+function localSource() {
+  return {
+    kind: "local", meta: null, url: (path) => runHref(path),
+    async read(path) {
+      let r;
+      try { r = await fetch(path, { cache: "no-store", headers: seen() }); } catch { throw failure("offline"); }
+      if (!r.ok) throw failure("missing");
+      return r.text();
+    },
+  };
 }
+function snapshotSource(config) {
+  const files = config.files || {}, leftOut = (config.leftOut || []).map((x) => x.path), blobs = new Map();
+  const runPath = (path) => { try { return decodeURIComponent(String(path).replace(/^(\.?\/)+/, "")); } catch { return String(path); } };
+  const entry = (path) => (Object.hasOwn(files, runPath(path)) ? files[runPath(path)] : undefined);
+  const blobOf = (e) => new Blob([e.base64 === undefined ? e.text : Uint8Array.from(atob(e.base64), (c) => c.charCodeAt(0))],
+    { type: e.type || (e.base64 === undefined ? "text/plain" : "application/octet-stream") });
+  return {
+    kind: "snapshot", meta: { at: config.at, by: config.by, leftOut },
+    async read(path) {
+      const e = entry(path);
+      if (leftOut.includes(runPath(path))) throw failure("left-out");
+      if (e === undefined) throw failure("missing");
+      if (e.base64 !== undefined) throw failure("binary");
+      return e.text;
+    },
+    url(path) {
+      const e = entry(path), at = runPath(path);
+      if (e === undefined || leftOut.includes(at)) return "";
+      if (!blobs.has(at)) blobs.set(at, URL.createObjectURL(blobOf(e)));
+      return blobs.get(at);
+    },
+  };
+}
+const makeSource = (config) => (config ? snapshotSource(config) : localSource());
+const source = makeSource(window.PODIUM_SOURCE ?? BAKED_SOURCE);
+const hosted = source.kind !== "local";
+if (!hosted) fetch("/info", { cache: "no-store" }).then((r) => r.json()).then(setInfo).catch(() => {});
 function normalize(e) {
   if (!e.milestones) {
     e.milestones = [{ id: e.epic.id || "M1", title: e.epic.title, summary: e.epic.summary, status: e.completed ? "done" : "working",
@@ -1417,22 +1458,22 @@ async function poll() {
     /* probe once, then keep reading where it was found: a miss would 404 on every poll */
     const where = [["podium/", "podium.json"], ["", "podium.json"], ["", "epic.json"]];
     for (const [base, name] of S.found ? [S.found, ...where.filter((w) => w !== S.found)] : where) {
-      try { raw = await getText(base + name); S.base = base; S.found = [base, name]; break; } catch {}
+      try { raw = await source.read(base + name); S.base = base; S.found = [base, name]; break; } catch {}
     }
     if (raw === null) throw new Error("no podium.json");
     S.online = true;
     let changed = raw !== S.raw;
     if (changed) { S.raw = raw; loadProject(); followLink(); }
     try {
-      const ev = await getText(S.base + "events.jsonl");
+      const ev = await source.read(S.base + "events.jsonl");
       if (ev !== S.eventsRaw) { S.eventsRaw = ev; S.events = parseJsonl(ev); renderEvents(); renderCrew(); }
     } catch { /* no events yet */ }
     try {
-      const h = await getText(S.base + "handoffs.json");
+      const h = await source.read(S.base + "handoffs.json");
       if (h !== S.handoffsRaw) { S.handoffsRaw = h; S.handoffs = dict(Object.entries(JSON.parse(h) || {})); changed = true; }
     } catch { if (S.handoffsRaw) { S.handoffsRaw = ""; S.handoffs = dict(); changed = true; } }
     try {
-      const rq = await getText(S.base + "requests.jsonl");
+      const rq = await source.read(S.base + "requests.jsonl");
       if (rq !== S.requestsRaw) {
         S.requestsRaw = rq;
         S.settling = dict(parseJsonl(rq).filter((r) => ["confirm", "reverse"].includes(r.action)).flatMap((r) => String(r.story).split(",").map((i) => [i, r.action])));
@@ -1444,34 +1485,49 @@ async function poll() {
       const live = (bm.stories || []).filter((s) => ["working", "approval"].includes(s.status) || S.handoffs[key(bm.id, s.id)] || isSel(bm.id, s.id));
       for (const s of live) {
         try {
-          const p = await getText(progressPath(bm.id, s.id));
+          const p = await source.read(progressPath(bm.id, s.id));
           if (p !== S.progress[key(bm.id, s.id)]) { S.progress[key(bm.id, s.id)] = p; changed = true; }
         } catch { /* none yet */ }
       }
     }
-    try {
-      const h = await (await fetch("/human", { cache: "no-store", headers: seen() })).json();
-      if (JSON.stringify(h) !== JSON.stringify(S.human)) { S.human = h; renderHuman(); }
-    } catch { /* an older server */ }
-    try {
-      const g = await (await fetch("/git", { cache: "no-store" })).json();
-      if (JSON.stringify(g) !== JSON.stringify(S.git)) { S.git = g; renderGit(); }
-    } catch { /* an older server */ }
-    if (await loadCost()) changed = true;
-    await pollGates();
+    if (!hosted) {
+      try {
+        const h = await (await fetch("/human", { cache: "no-store", headers: seen() })).json();
+        if (JSON.stringify(h) !== JSON.stringify(S.human)) { S.human = h; renderHuman(); }
+      } catch { /* an older server */ }
+      try {
+        const g = await (await fetch("/git", { cache: "no-store" })).json();
+        if (JSON.stringify(g) !== JSON.stringify(S.git)) { S.git = g; renderGit(); }
+      } catch { /* an older server */ }
+      if (await loadCost()) changed = true;
+      await pollGates();
+    }
     if (markSeen()) changed = true;
     if (changed) render();
   } catch {
     S.online = false;
   }
-  try { setInfo(await (await fetch("/info", { cache: "no-store" })).json()); } catch { /* offline */ }
+  if (!hosted) try { setInfo(await (await fetch("/info", { cache: "no-store" })).json()); } catch { /* offline */ }
   $("restart").hidden = !(S.online && updateReady());
+  if (hosted && S.online) return showSnapshot();
   const readOnly = S.online && !!S.info && !orch(), idle = S.online && !readOnly && S.watching === false;
   $("live").classList.toggle("off", !S.online);
   $("live").classList.toggle("idle", idle || readOnly);
   $("live").title = readOnly ? "This run has no orchestrator: the Podium shows its state, and its plan and build buttons are hidden"
     : idle ? `No orchestrator is watching this Podium, so its buttons can't act. Run ${orchCmd()} in an agent chat.` : "";
   $("live").lastElementChild.textContent = !S.online ? "Disconnected" : updateReady() ? "Update ready" : readOnly ? "Read only" : idle ? "No orchestrator" : "Live";
+}
+const snapshotTime = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+function showSnapshot() {
+  const { at, by, leftOut } = source.meta;
+  $("live").parentElement.classList.add("snap");
+  $("live").classList.remove("off", "idle");
+  $("live").title = `Published ${snapshotTime(at)} by ${by}; read-only; ask the orchestrator to act. The live Podium is at ${localPodium()}`;
+  $("live").lastElementChild.textContent = `Snapshot · ${snapshotTime(at)} · by ${by}`;
+  $("snaplink").href = localPodium();
+  $("snaplink").hidden = false;
+  $("leftout").hidden = !leftOut.length;
+  $("leftout").innerHTML = !leftOut.length ? "" : `<summary>${leftOut.length} ${leftOut.length === 1 ? "file" : "files"} on a desk only</summary><ul>${leftOut.map((x) => `<li class="mono">${esc(x)}</li>`).join("")}</ul>`;
 }
 function parseJsonl(text) {
   return text.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -1576,7 +1632,7 @@ const ownerChip = (m, chip = ownerDot) => (m?.owner ? chip(m.owner, isMe(m.owner
 const mineOrNobody = (ms) => !sharedRun(S.project) || !msOf(ms)?.owner || isMe(msOf(ms).owner);
 const myAssumptions = () => (S.project?.assumptions || []).filter((a) => mineOrNobody(a.milestone));
 const shared = () => !!S.project && (!!S.project.people && typeof S.project.people === "object" || S.project.epics.some((E) => (E.milestones || []).some((m) => m.owner)));
-const claimBtn = (m, where = "") => (shared() && !m.owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Claim it, or give it to a colleague">Claim</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>` : "");
+const claimBtn = (m, where = "") => (canAct() && shared() && !m.owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Claim it, or give it to a colleague">Claim</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>` : "");
 const runPeople = () => [...new Set([...Object.keys(S.project?.people || {}), S.info?.me].filter(Boolean))].sort();
 const stillBuilding = (m) => (m.stories || []).some((s) => ["working", "approval"].includes(s.status));
 function ownerMenu(m) {
@@ -1584,7 +1640,7 @@ function ownerMenu(m) {
   const row = (who, label) => `<button role="menuitemradio" aria-checked="${owner === who}" data-give="${esc(m.id)}" data-to="${esc(who)}"${busy ? " disabled" : ""}>${who ? ownerDot(who, who) : `<span class="owner dot none">–</span>`}<span>${esc(label)}</span>${owner === who ? `<b class="tick">✓</b>` : ""}</button>`;
   return `<div class="owner-menu" role="menu" aria-label="Owner of ${esc(m.id)}">${busy ? `<div class="owner-note">${esc(m.id)} is building: stop it first</div>` : ""}${[...new Set([...runPeople(), owner].filter(Boolean))].sort().map((who) => row(who, isMe(who) ? `${who} (you)` : who)).join("")}${owner ? row("", "Unassign") : ""}</div>`;
 }
-const ownerMenuBtn = (m, chip, where = "") => `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Change who owns ${esc(m.id)}, or unassign it">${chip}</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>`;
+const ownerMenuBtn = (m, chip, where = "") => !canAct() ? chip : `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + m.id)}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + m.id}" title="Change who owns ${esc(m.id)}, or unassign it">${chip}</button>${S.ownerMenu === where + m.id ? ownerMenu(m) : ""}</span>`;
 const ownerOrClaim = (m, chip) => ((c) => (c ? ownerMenuBtn(m, c) : claimBtn(m)))(ownerChip(m, chip));
 function setOwnerMenu(id) { S.ownerMenu = id; render(); }
 async function setRunsMenu(open) {
@@ -1596,6 +1652,7 @@ async function setRunsMenu(open) {
   renderRuns();
 }
 function renderRuns() {
+  if (!canAct()) { $("runs").innerHTML = ""; return; }
   const row = (r) => `<button role="menuitemradio" aria-checked="${!!r.current}" data-run-go="${esc(r.slug)}" title="${esc(r.live ? `Open ${r.slug}` : `Start ${r.slug}, then open it`)}"><span class="run-dot ${r.live ? "on" : ""}"></span><span>${esc(r.title || r.slug)}</span><span class="run-port">${esc(r.slug)} · ${num(r.port)}</span>${r.current ? `<b class="tick">✓</b>` : ""}</button>`;
   const list = Array.isArray(S.runs) ? S.runs.map(row).join("") : `<div class="owner-note">Couldn't list this machine's runs</div>`;
   $("runs").innerHTML = `<button class="runbtn" data-runs-menu aria-haspopup="menu" aria-expanded="${!!S.runsMenu}" aria-label="Switch run" title="Switch to another run on this machine"></button>${S.runsMenu ? `<div class="owner-menu runs-menu" role="menu" aria-label="Runs on this machine">${list}</div>` : ""}`;
@@ -1923,7 +1980,7 @@ const STATUS_NOTE = "Ready reopens as Draft until the milestone has stories, and
 const stateOf = (m) => (PAUSED.includes(m.status) ? "later" : m.status === "dropped" ? "closed" : "open");
 const canSetState = (m) => !!m && !isResearch(m) && !["working", "done", "moved"].includes(m.status);
 function statusPick(m, badge) {
-  if (!canSetState(m)) return badge;
+  if (!canAct() || !canSetState(m)) return badge;
   const now = stateOf(m), open = S.statePick === m.id;
   const item = ([to, cls, label, why]) => (to
     ? `<button role="menuitemradio" aria-checked="${now === to}" data-state-to="${to}" data-state-of="${esc(m.id)}"><span class="badge ${cls}">${label}</span>${now === to ? `<b class="tick">✓</b>` : to === "open" ? "<small>reopens it</small>" : ""}</button>`
@@ -1935,6 +1992,7 @@ function setStatePick(id) { S.statePick = id; S.prioPick = null; render(); }
 function prioPick(ref, x) {
   const now = PRIO[x?.priority] ? x.priority : "", open = S.prioPick === ref;
   const pill = (v) => prioPill({ priority: v }) || `<span class="prio nice" title="Nice to have">Nice to have</span>`;
+  if (!canAct()) return pill(now);
   const prios = PICKS.map(([v]) => `<button role="menuitemradio" aria-checked="${now === v}" data-prio="${v}" data-prio-of="${esc(ref)}">${pill(v)}${now === v ? `<b class="tick">✓</b>` : ""}</button>`).join("");
   const menu = `<div class="prio-pick-menu" role="menu" aria-label="Priority of ${esc(ref.replace(/^epic\//, ""))}">${prios}</div>`;
   return `<span class="prio-wrap"><button class="prio-pick" data-prio-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}" title="Change the priority">${pill(now)}</button>${open ? menu : ""}</span>`;
@@ -2301,7 +2359,7 @@ function needsBanner() {
   const ids = [...new Set([...prs.map((pr) => pr.ms), ...(nms ? [nms] : [])])];
   const story = nid && nms ? `<span class="wchip" data-open="${esc(nms)}" data-story="${esc(nid)}" data-scroll><b>${esc(nid)}</b> open story ›</span>` : "";
   const looked = (pr) => ((who) => (who.length ? ` <span class="cycle">· ${who.map(personName).join(", ")} looked at it</span>` : ""))(lookedBy(pr));
-  const tick = (pr) => (colleaguesPr(pr) ? `<label class="looked" title="Tells ${personName(pr.owner)} and hides it here until the PR changes"><input type="checkbox" data-looked="${esc(prKey(pr.ms, pr.repo, pr.number))}">Looked</label>` : "");
+  const tick = (pr) => (canAct() && colleaguesPr(pr) ? `<label class="looked" title="Tells ${personName(pr.owner)} and hides it here until the PR changes"><input type="checkbox" data-looked="${esc(prKey(pr.ms, pr.repo, pr.number))}">Looked</label>` : "");
   const chips = prs.map((pr) => ((url, text) => `<span class="wchip pr-chip">${url ? `<a class="pr-link" href="${esc(url)}" target="_blank" rel="noopener">${text} <span class="cycle">· draft ↗</span>${looked(pr)}</a>` : `<span class="pr-link">${text} <span class="cycle">· draft</span>${looked(pr)}</span>`}${tick(pr)}</span>`)(
     safeUrl(pr.url), `<b>${esc(pr.ms)}</b>${pr.repo ? ` ${esc(pr.repo)}` : ""} #${esc(pr.number)}`)).join("")
     + story + ids.map((id) => `<span class="wchip" data-reveal="${esc(id)}"><b>${esc(id)}</b> go to milestone in map ›</span>`).join("");
@@ -2332,7 +2390,7 @@ function assumedBanner() {
   const word = { confirm: "Confirmed", reverse: "Reversed" };
   const items = open.map((a) => {
     const p = S.settling?.[a.n], on = S.expanded?.has(a.n);
-    const act = p ? `<span class="settled ${p}">${word[p]}</span>`
+    const act = !canAct() ? "" : p ? `<span class="settled ${p}">${word[p]}</span>`
       : `<span class="settle"><button class="btn" data-settle="confirm" data-id="${esc(a.n)}">Confirm</button><button class="btn ghost" data-settle="reverse" data-id="${esc(a.n)}">Reverse…</button></span>`;
     const more = on ? `<div class="more"><div><span class="k">Question</span>${a.story ? `<a data-open="${esc(a.milestone || S.project.active?.milestone || "")}" data-story="${esc(a.story)}">${esc(a.story)}</a> · ` : ""}${esc(a.question)}</div><div><span class="k">Decided</span><b>${esc(a.choice)}</b></div><div><span class="k">Why</span>${esc(a.why)}</div></div>` : "";
     return `<li class="${on ? "open" : ""}"><div class="row" data-expand="${esc(a.n)}"><span class="q"><b class="aid">${esc(a.label)}</b>${a.shared ? `<span class="ashared" title="Recorded before each person kept their own">shared</span>` : ""}${a.milestone ? `<span class="ams">${esc(a.milestone)}</span>` : ""}${esc(a.short || a.question)}</span>${act}<button class="chev" data-expand="${esc(a.n)}" title="${on ? "Less" : "More"}" aria-expanded="${on}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${more}</li>`;
@@ -2340,7 +2398,7 @@ function assumedBanner() {
   const left = open.filter((a) => !S.settling?.[a.n]).length;
   return foldPanel("assumed", "assumed", `<span class="label">Decided while you were away · ${left ? `${left} to settle` : "all answered"}</span>`,
     `<span class="sub">Confirm or reverse each; the arrow on the right shows the details</span><ul class="assumed-list">${items}</ul>`,
-    left > 1 ? `<button class="btn confirm-all" data-settle="confirm" data-id="all">Confirm all ${left}</button>` : "");
+    canAct() && left > 1 ? `<button class="btn confirm-all" data-settle="confirm" data-id="all">Confirm all ${left}</button>` : "");
 }
 async function settle(action, id) {
   if (refuseDotted(id)) return;
@@ -2377,7 +2435,7 @@ function mockOf(x) {
   const m = x?.mock || (a && { path: a.path });
   if (!m || !(m.path || m.url)) return null;
   const path = typeof m.path === "string" ? m.path : "";
-  const href = path ? (path.startsWith("../") ? "/repo" + runHref(path.replace(/^(\.\.\/)+/, "")) : runHref(path)) : safeUrl(m.url);
+  const href = path ? (path.startsWith("../") ? (hosted ? "" : "/repo" + runHref(path.replace(/^(\.\.\/)+/, ""))) : source.url(path)) : safeUrl(m.url);
   return href ? { href, url: path ? safeUrl(m.url) : "" } : null;
 }
 const DS_ICO = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M7.5 6h9M6.5 8.5l3.5 6M17.5 8.5l-3.5 6"/></svg>`;
@@ -2403,22 +2461,22 @@ function renderDs() {
   const d = E.domainStories || {}, list = d.stories || [], s = list[S.ds.tab] || list[0];
   const spec = s && specOf(s);
   const redraw = dsDrawing(E) ? `<span class="dsbtn busy"><i></i>Drawing…</span>` : !orch() ? "" : `<button class="btn" data-act="domain-story" data-id="${esc(E.id)}" title="Draw it again from the brief as it is now">Redraw</button>`;
-  const acts = [s && `<a class="btn ghost" href="${esc(runHref(s.path))}" download title="The picture with the model inside; it imports at egon.io">Download .egn.svg</a>`,
+  const acts = [s && `<a class="btn ghost" href="${esc(source.url(s.path))}" download title="The picture with the model inside; it imports at egon.io">Download .egn.svg</a>`,
     s && `<a class="btn ghost" href="https://egon.io" target="_blank" rel="noopener">Open egon.io ↗</a>`,
-    d.questions && `<a class="btn ghost" href="${esc(runHref(d.questions))}" target="_blank" rel="noopener">Open questions</a>`, redraw].filter(Boolean).join("");
+    d.questions && `<a class="btn ghost" href="${esc(source.url(d.questions))}" target="_blank" rel="noopener">Open questions</a>`, redraw].filter(Boolean).join("");
   const sc = spec?.scope || {};
   const n = (x) => specOf(x)?.sentences?.length;
   $("ds-view").innerHTML = `<div class="ds-head"><button class="ds-back" data-ds-back>‹ Back to map</button>
     <div class="ds-title"><span class="eyebrow">Domain story · ${isEpic(E.id) ? "epic" : `milestone ${esc(E.id)}`}</span><b>${esc(E.title)}</b></div><div class="ds-acts">${acts}</div></div>
     ${list.length > 1 ? `<div class="ds-tabs">${list.map((x, i) => `<button class="ds-tab ${x === s ? "on" : ""}" data-ds-tab="${i}">${esc(x.title)}${num(n(x)) ? `<span class="n">${num(n(x))}</span>` : ""}</button>`).join("")}</div>` : ""}
     ${s ? `<div class="ds-meta">${[sc.granularity, sc.time, sc.purity].filter(Boolean).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}<span>${esc(spec?.description || "")}</span>${d.at ? `<span class="when">drawn ${esc(when(d.at))}</span>` : ""}</div>
-    <div class="ds-paper ${S.ds.zoom ? "zoom" : ""}" data-ds-zoom><img src="${esc(runHref(s.path))}" alt="${esc(s.title)}"></div>`
+    <div class="ds-paper ${S.ds.zoom ? "zoom" : ""}" data-ds-zoom><img src="${esc(source.url(s.path))}" alt="${esc(s.title)}"></div>`
     : `<div class="ds-empty">${d.status === "failed" ? `The last drawing failed: ${esc(d.reason || "no reason given")}` : "Nothing drawn yet"}</div>`}`;
 }
 function specOf(s) {
   if (!s.spec) return null;
   const t = S.briefs[s.spec];
-  if (t === undefined) { S.briefs[s.spec] = null; getText(runHref(s.spec)).then((x) => { S.briefs[s.spec] = x; if (S.ds) renderDs(); }).catch(() => {}); return null; }
+  if (t === undefined) { S.briefs[s.spec] = null; source.read(runHref(s.spec)).then((x) => { S.briefs[s.spec] = x; if (S.ds) renderDs(); }).catch(() => {}); return null; }
   try { return t && JSON.parse(t); } catch { return null; }
 }
 
@@ -2426,7 +2484,9 @@ function specOf(s) {
 const MOCK_REF = /^(?:\/(?:[^\s/]+\/)*?|[\w.-]+\/)?(mock\/(?:[\w.-]+\/)*(?:[\w.-]+\.(?:html?|png|jpe?g|gif|svg|webp))?)(#[\w.-]*)?$/i;
 function mockRef(ref) {
   const m = String(ref).match(MOCK_REF);
-  return m && !m[1].split("/").includes("..") ? runHref(m[1]) + (m[2] || "") : null;
+  if (!m || m[1].split("/").includes("..")) return null;
+  const at = source.url(hosted && /\/$/.test(m[1]) ? m[1] + "index.html" : m[1]);
+  return at && at + (m[2] || "");
 }
 S.mockFound = dict();
 function checkMock(h) {
@@ -2435,9 +2495,9 @@ function checkMock(h) {
 }
 function mockLink(ref, inner, cls = "mocklink") {
   const h = mockRef(ref);
-  if (!h) return "";
-  if (S.mockFound[h] === undefined) checkMock(h);
-  return S.mockFound[h] === false ? `<span class="${cls} missing" title="Not built yet: this run has no such mock">${inner}</span>`
+  if (h === null) return "";
+  if (!hosted && S.mockFound[h] === undefined) checkMock(h);
+  return (hosted ? !h : S.mockFound[h] === false) ? `<span class="${cls} missing" title="Not built yet: this run has no such mock">${inner}</span>`
     : `<a class="${cls}" href="${esc(h)}" target="_blank" rel="noopener" title="Open the mock in a new tab">${inner}</a>`;
 }
 const mockBtn = (x) => ((m) => (m ? `<a class="mockbtn" href="${esc(m.href)}" target="_blank" rel="noopener" title="Open the UI mock in a new tab"><span>🎨</span>Mock</a>` : ""))(mockOf(x));
@@ -2615,7 +2675,7 @@ function setFavicon(dot) {
   $("favicon").href = "data:image/svg+xml," + encodeURIComponent(svg);
 }
 const NOTIFY_KEY = "podium-notify";
-const notifyOn = () => localStorage.getItem(NOTIFY_KEY) === "1" && "Notification" in window && Notification.permission === "granted";
+const notifyOn = () => { try { return localStorage.getItem(NOTIFY_KEY) === "1" && "Notification" in window && Notification.permission === "granted"; } catch { return false; } };
 function renderAttention() {
   const items = attention(), n = items.length;
   document.title = `${S.commentAlert ? `(💬 ${S.commentAlert}) ` : ""}${n ? `(${n}) ` : ""}Podium · ${S.project.project.title}`;
@@ -2811,7 +2871,7 @@ function renderPeopleFilter(onMap, hidden) {
   if (had) el.querySelector(had.dataset.peopleAdd !== undefined ? `[data-people-add="${CSS.escape(had.dataset.peopleAdd)}"]` : "[data-people-menu]")?.focus();
 }
 function renderFetch() {
-  const el = $("fetch"), on = !!S.project.sync?.enabled, last = S.info?.pull;
+  const el = $("fetch"), on = !hosted && !!S.project.sync?.enabled, last = S.info?.pull;
   el.hidden = !on;
   if (!on) return;
   const tip = last?.at ? `${FETCH_TIP}\nLast pull ${clock(last.at)}: ${last.result}` : FETCH_TIP;
@@ -2969,12 +3029,12 @@ const completedInAsanaNotLanded = (x) => !!(x?.asana?.completed && x.status && !
 function asanaBtn(x, compact) {
   const a = x?.asana;
   if (!a?.url) return "";
-  if (completedInAsanaNotLanded(x)) return `<button class="asanabtn off" data-asana-ask="${esc(x.id)}" title="Completed in Asana but not landed here: skip building it?">${ASANA_ICO}${compact ? "Done?" : "Done in Asana?"}</button>`;
+  if (canAct() && completedInAsanaNotLanded(x)) return `<button class="asanabtn off" data-asana-ask="${esc(x.id)}" title="Completed in Asana but not landed here: skip building it?">${ASANA_ICO}${compact ? "Done?" : "Done in Asana?"}</button>`;
   const url = safeUrl(a.url);
   return url ? `<a class="asanabtn" href="${esc(url)}" target="_blank" rel="noopener" title="Open in Asana">${ASANA_ICO}Asana</a>` : "";
 }
 function asanaAsk(m) {
-  if (!completedInAsanaNotLanded(m)) return "";
+  if (!canAct() || !completedInAsanaNotLanded(m)) return "";
   const sent = S.asanaChoice?.[m.id];
   const act = sent ? `<span class="settled ${sent === "drop" ? "reverse" : ""}">${sent === "drop" ? "Skipping it" : "Keeping it"}: the orchestrator applies it next</span>`
     : `<button class="btn" data-asana-done="drop" data-id="${esc(m.id)}">Skip it</button><button class="btn ghost" data-asana-done="keep" data-id="${esc(m.id)}">Keep building</button>`;
@@ -2998,7 +3058,7 @@ function asanaMeta(x) {
   return chips.length ? `<div class="asana-meta">${chips.join("")}</div>` : "";
 }
 const asanaRow = (x) => (x?.asana?.url ? `<dt>Asana</dt><dd>${asanaBtn(x)}${asanaMeta(x)}</dd>` : "");
-const linkBtn = (epic) => `<button class="asanabtn linkasana" data-link-asana="${esc(epic || "")}" title="${epic ? "Link this epic to its Asana task; its subtasks become milestones" : "Link an Asana project (its tasks become epics) or a task (it becomes an epic)"}">${ASANA_ICO}${epic ? "Asana" : "Link Asana project"}</button>`;
+const linkBtn = (epic) => !canAct() ? "" : `<button class="asanabtn linkasana" data-link-asana="${esc(epic || "")}" title="${epic ? "Link this epic to its Asana task; its subtasks become milestones" : "Link an Asana project (its tasks become epics) or a task (it becomes an epic)"}">${ASANA_ICO}${epic ? "Asana" : "Link Asana project"}</button>`;
 async function linkAsana(epic) {
   if (epic && refuseDotted(epic)) return;
   const what = epic ? `the Asana task for epic ${epic}` : "an Asana project or task";
@@ -3082,14 +3142,11 @@ async function openSheet(sel) {
   render();
   const path = r.kind === "gates" || r.kind === "decision" ? null : r.kind === "quest" ? questOf().doc : r.kind === "epic" ? r.E.spec || (r.E.quest && questOf()?.doc) : r.kind === "art" ? r.art.path : (r.s || r.m).brief;
   if (path && S.briefs[path] === undefined) {
-    S.docUrl ||= dict();
-    for (const at of r.kind === "quest" ? [path] : [path, `podium/${path}`]) {
-      try { S.briefs[path] = await getText(at); S.docUrl[path] = at; break; } catch { S.briefs[path] = null; }
-    }
+    await loadDoc(path, r.kind === "quest" ? [path] : [path, `podium/${path}`]);
     if (S.sel === sel) renderSheet();
   }
   if (r.kind === "story" && (isBuilding(r.m) || S.progress[key(r.m.id, r.s.id)] === undefined)) {
-    try { S.progress[key(r.m.id, r.s.id)] = await getText(progressPath(r.m.id, r.s.id)); } catch { S.progress[key(r.m.id, r.s.id)] = ""; }
+    try { S.progress[key(r.m.id, r.s.id)] = await source.read(progressPath(r.m.id, r.s.id)); } catch { S.progress[key(r.m.id, r.s.id)] = ""; }
     if (S.sel === sel) renderSheet();
   }
 }
@@ -3114,10 +3171,14 @@ function depChips(ids, map, none, doneWord, ms) {
   return `${sum}<div class="links">${[...left, ...ids.filter((x) => finished(x, map))].map((x) => chip(x, map, ms)).join("")}</div>`;
 }
 const sheetOwner = () => resolveSel(S.sel)?.m?.owner;
-const unreadable = (path) => (sheetOwner() && !isMe(sheetOwner()) ? `Not synced from ${esc(sheetOwner())}'s machine yet` : `${esc(path)} not readable from the Podium`);
+const localPodium = () => `http://127.0.0.1:${LINK_PORT}/`;
+const localPodiumLink = () => `<a href="${localPodium()}" target="_blank" rel="noopener">localhost Podium</a>`;
+const unreadable = (path, key = path, base = "runDir") => (hosted && base === "repoDir" ? `Opens on the ${localPodiumLink()} only`
+  : S.why?.[key] === "left-out" ? `On a desk only: open it on the ${localPodiumLink()}` : unreadableHere(path));
+const unreadableHere = (path) => (sheetOwner() && !isMe(sheetOwner()) ? `Not synced from ${esc(sheetOwner())}'s machine yet` : `${esc(path)} not readable from the Podium`);
 const briefSec = (path, title = "Brief", base = "runDir", key = path) => {
   const text = S.briefs[key];
-  return `<div class="sec"><h3>${title}${vsc(path, base) ? `<a href="${esc(vsc(path, base))}">Open in VS Code ↗</a>` : ""}</h3>${text ? `<div class="md">${md(text)}</div>` : text === null ? `<div class="muted">${unreadable(path)}</div>` : path ? `<div class="muted">Loading…</div>` : `<div class="muted">No brief</div>`}</div>`;
+  return `<div class="sec"><h3>${title}${vsc(path, base) ? `<a href="${esc(vsc(path, base))}">Open in VS Code ↗</a>` : ""}</h3>${text ? `<div class="md">${md(text)}</div>` : text === null ? `<div class="muted">${unreadable(path, key, base)}</div>` : path ? `<div class="muted">Loading…</div>` : `<div class="muted">No brief</div>`}</div>`;
 };
 const fileLink = (p, base = "runDir") => mockLink(p, esc(p), "file mono mocklink") || (vsc(p, base) ? `<a class="file mono" data-doc="${esc(p)}" data-base="${esc(base)}">${esc(p)}</a>` : `<span class="mono">${esc(p)}</span>`);
 function shaLink(sha, repo = null) {
@@ -3134,22 +3195,31 @@ function landedLinks(landed) {
 const shortSha = (sha) => (sha == null ? "" : String(sha).slice(0, 7));
 
 const isHtml = (path) => /\.html?$/i.test(path || "");
-function htmlPreview(path, key = path) {
+function htmlPreview(path, key = path, base = "runDir") {
   const text = S.briefs[key], at = S.docUrl?.[key];
   if (text === undefined) return `<div class="sec"><div class="muted">Loading…</div></div>`;
-  if (text === null || !at) return `<div class="sec"><div class="muted">${unreadable(path)}</div></div>`;
-  const href = runHref(at);
-  return `<div class="sec preview"><h3>Preview<a href="${esc(href)}" target="_blank" rel="noopener">Open in a new tab ↗</a></h3><iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" src="${esc(href)}" title="${esc(path)}"></iframe></div>`;
+  if (text === null || !at) return `<div class="sec"><div class="muted">${unreadable(path, key, base)}</div></div>`;
+  const href = source.url(at);
+  return `<div class="sec preview"><h3>Preview${hosted ? "" : `<a href="${esc(href)}" target="_blank" rel="noopener">Open in a new tab ↗</a>`}</h3><iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" src="${esc(href)}" title="${esc(path)}"></iframe></div>`;
+}
+async function loadDoc(key, locations) {
+  S.docUrl ||= dict();
+  S.why ||= dict();
+  delete S.why[key];
+  for (const at of locations) {
+    try { S.briefs[key] = await source.read(at); S.docUrl[key] = at; return; } catch (e) {
+      S.briefs[key] = null;
+      if (S.why[key] !== "left-out") S.why[key] = e.reason;
+    }
+  }
 }
 async function openDoc(path, base) {
   const key = base === "repoDir" ? `/repo/${path}` : path;
   S.back.push({ sel: S.sel, doc: S.doc }); S.doc = { path, base, key };
   renderSheet();
   if (S.briefs[key] === undefined) {
-    S.docUrl ||= dict();
-    for (const at of [...(base === "repoDir" ? [key] : []), path, `podium/${path}`]) {
-      try { S.briefs[key] = await getText(at); S.docUrl[key] = at; break; } catch { S.briefs[key] = null; }
-    }
+    if (hosted && base === "repoDir") S.briefs[key] = null;
+    else await loadDoc(key, [...(base === "repoDir" ? [key] : []), path, `podium/${path}`]);
     if (S.doc?.key === key) renderSheet();
   }
 }
@@ -3162,7 +3232,7 @@ function sheetBack() {
 function docSheet() {
   const { path, base, key } = S.doc;
   $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><button class="back-x" data-back aria-label="Back">←</button><span class="sid">Document</span></div><h2>${esc(path.split("/").pop())}</h2><div class="muted mono">${esc(path)}</div>`;
-  $("sheet-body").innerHTML = isHtml(path) ? htmlPreview(path, key) + (vsc(path, base) ? `<div class="sec"><a class="prlink" href="${esc(vsc(path, base))}">Open in VS Code ↗</a></div>` : "") : briefSec(path, "Document", base, key);
+  $("sheet-body").innerHTML = isHtml(path) ? htmlPreview(path, key, base) + (vsc(path, base) ? `<div class="sec"><a class="prlink" href="${esc(vsc(path, base))}">Open in VS Code ↗</a></div>` : "") : briefSec(path, "Document", base, key);
   $("sheet").classList.toggle("wide", isHtml(path));
 }
 function renderSheet() {
@@ -3189,7 +3259,7 @@ function renderSheet() {
   const blocks = vm.stories.filter((x) => depsOf(x).includes(id));
   const label = { __proto__: null, done: storyDone(vm), working: "Working on", elsewhere: "In another session", approval: "Waiting for approval", failed: "Failed", blocked: "Blocked", ready: "Ready", waiting: "Waiting on dependencies", dropped: "Dropped" }[st];
   const action = st === "ready" && live && orch() ? `<button class="btn big" data-act="assign" data-id="${esc(sk)}">Assign subagent</button>${copyBtn("assign", sk)}`
-    : st === "elsewhere" ? `<button class="btn big ghost" data-release="${esc(sk)}">✕ Take it back</button>${copyBtn("assign", sk)}` : "";
+    : st === "elsewhere" && canAct() ? `<button class="btn big ghost" data-release="${esc(sk)}">✕ Take it back</button>${copyBtn("assign", sk)}` : "";
   const log = progressLines(vm.id, id);
   const step = st === "elsewhere" && !log.length ? "Copied · not started yet" : ["working", "elsewhere"].includes(st) ? (([l, n]) => `${esc(l)}${bar3(n)}`)(doing(vm.id, id)) : "";
   const elapsed = s.startedAt ? dur((s.finishedAt ? Date.parse(s.finishedAt) : Date.now()) - Date.parse(s.startedAt)) : "—";
@@ -3455,7 +3525,7 @@ function questTile(P) {
   return `<div class="quest" data-quest tabindex="0"><span class="eyebrow">Quest<span class="ftools">${reportTools(q, new Date())}${asanaBtn(P.project, true)}${syncBtn(P.project)}</span></span><span class="title">${esc(P.project.title)}</span>${P.project.summary ? `<span class="gist">${esc(P.project.summary)}</span>` : ""}<div class="qfoot">${counts.map((c) => `<span>${c}</span>`).join("")}${asanaMeta(P.project)}<span class="qlinks">${questLinks(q)}</span></div>${questTimeline(q, ms, new Date())}${reportComments(q)}</div>`;
 }
 function syncBtn(x) {
-  if (!x.asana?.url) return "";
+  if (!canAct() || !x.asana?.url) return "";
   const busy = S.asanaSync && !(Date.parse(x.asana.syncedAt) > Date.parse(S.asanaSync));
   return `<button class="asanabtn" data-asana-sync ${busy ? "disabled" : ""} title="${busy ? "Queued: the orchestrator re-reads Asana" : `Re-read the Asana task and its subtasks${when(x.asana.syncedAt) ? ` · last read ${esc(when(x.asana.syncedAt))}` : ""}`}">${busy ? "Syncing…" : "↻ Sync"}</button>`;
 }
@@ -3483,7 +3553,7 @@ const reportKind = (q, now) => ((c) => (c && c.today >= c.questDays ? "final" : 
 const isoDay = (s) => ((m) => (m ? `${m[1]}-${m[2]}-${m[3]}` : ""))(/^(\d{4})-(\d{2})-(\d{2})/.exec(typeof s === "string" ? s : ""));
 const dayLabel = (s) => ((d) => (d ? dayMonth(new Date(+d.slice(0, 4), d.slice(5, 7) - 1, +d.slice(8))) : ""))(isoDay(s));
 const runFile = (path) => typeof path === "string" && /^[\w.-]+(\/[\w.-]+)*$/.test(path) && !path.split("/").some((x) => x === "." || x === "..");
-const reportImage = (src) => (typeof src !== "string" ? "" : /^https:\/\//i.test(src) ? safeUrl(src) : runFile(src) ? runHref(src) : "");
+const reportImage = (src) => (typeof src !== "string" ? "" : /^https:\/\//i.test(src) ? safeUrl(src) : runFile(src) ? source.url(src) : "");
 const reportBucket = (x) => (REPORT_BUCKETS.some(([b]) => b === x.bucket) ? x.bucket : "open");
 const shownRows = (arr, path) => (Array.isArray(arr) ? arr.map((x, i) => [x, [...path, i]]).filter(([x]) => x && typeof x === "object" && !Array.isArray(x) && !x.hidden) : []);
 const roleRank = (x) => ((i) => (i < 0 ? ROLE_ORDER.length : i))(ROLE_ORDER.indexOf(x.role));
@@ -3494,11 +3564,12 @@ const reportSections = (d) => (Array.isArray(d.sections) ? d.sections : REPORT_S
 
 function reportTools(q, now) {
   const r = reportOf(q), last = lastReport(q), lastUrl = safeUrl(last?.url);
-  const draft = r?.status === "ready" ? `<button class="share" data-report-open>Draft ready ↗</button>` : r?.status === "drafting" ? `<button class="share" data-report-open>Drafting report…</button>` : "";
+  const draft = !canAct() ? "" : r?.status === "ready" ? `<button class="share" data-report-open>Draft ready ↗</button>` : r?.status === "drafting" ? `<button class="share" data-report-open>Drafting report…</button>` : "";
   const archive = safeUrl(last?.archive);
-  return `${draft}${lastUrl ? `<a class="rlast" href="${esc(lastUrl)}" target="_blank" rel="noopener">Last report: ${esc(last.name || "report")} ↗</a>` : ""}${lastUrl && archive ? `<a class="rhist" href="${esc(archive)}" target="_blank" rel="noopener">History ↗</a>` : ""}<button class="share report" data-report-new>${reportKind(q, now) === "final" ? "📄 New quest report" : "📄 New status report"}</button>`;
+  return `${draft}${lastUrl ? `<a class="rlast" href="${esc(lastUrl)}" target="_blank" rel="noopener">Last report: ${esc(last.name || "report")} ↗</a>` : ""}${lastUrl && archive ? `<a class="rhist" href="${esc(archive)}" target="_blank" rel="noopener">History ↗</a>` : ""}${canAct() ? `<button class="share report" data-report-new>${reportKind(q, now) === "final" ? "📄 New quest report" : "📄 New status report"}</button>` : ""}`;
 }
 function reportComments(q) {
+  if (!canAct()) return "";
   const open = objs(q?.reportComments).filter((c) => !c.handled);
   if (!open.length) return "";
   const last = lastReport(q), lastUrl = safeUrl(last?.url);
@@ -3774,7 +3845,7 @@ function reportState() {
 async function loadReport(path) {
   S.report.loaded = path; S.report.draft = null; S.report.failed = null;
   let d = null;
-  try { d = JSON.parse(await getText(runHref(path))); } catch { d = null; }
+  try { d = JSON.parse(await source.read(runHref(path))); } catch { d = null; }
   if (!S.report || S.report.loaded !== path) return;
   if (d && typeof d === "object" && !Array.isArray(d) && d.tiers && typeof d.tiers === "object") S.report.draft = d;
   else S.report.failed = path;
@@ -4040,7 +4111,7 @@ function dur(ms) { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ?
 
 const NO_ORCHESTRATOR = () => (orchCmd() ? `No orchestrator is watching — run ${orchCmd()} in an agent chat, then click again` : "This run has no orchestrator to act on that");
 const COPY_ICON = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-const releaseBtn = (id) => `<button class="release" data-release="${esc(id)}" title="Take it back: the orchestrator may dispatch it again" aria-label="Take it back">✕</button>`;
+const releaseBtn = (id) => !canAct() ? "" : `<button class="release" data-release="${esc(id)}" title="Take it back: the orchestrator may dispatch it again" aria-label="Take it back">✕</button>`;
 async function release(id) {
   if (refuseDotted(id)) return;
   try {
@@ -4053,7 +4124,7 @@ async function release(id) {
   }
 }
 const LINK_ICON = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 9.2a2.5 2.5 0 0 0 3.5 0l2.2-2.2a2.5 2.5 0 0 0-3.5-3.5l-.7.7M9.2 6.8a2.5 2.5 0 0 0-3.5 0L3.5 9a2.5 2.5 0 0 0 3.5 3.5l.7-.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
-const copyBtn = (action, id) => `<button class="copy" data-copy="${action}" data-id="${esc(id)}" title="Copy the prompt to run it in another session" aria-label="Copy prompt">${COPY_ICON}</button>`;
+const copyBtn = (action, id) => !canAct() ? "" : `<button class="copy" data-copy="${action}" data-id="${esc(id)}" title="Copy the prompt to run it in another session" aria-label="Copy prompt">${COPY_ICON}</button>`;
 async function copyPrompt(action, id) {
   if (refuseDotted(id)) return;
   try {
@@ -4465,9 +4536,11 @@ $("quality").addEventListener("toggle", () => (S.qualityTouched = true), { once:
 setFavicon("");
 renderRuns();
 poll();
-setInterval(() => { if (!document.hidden || Date.now() - lastPoll >= HIDDEN_POLL_MS) poll(); }, POLL_MS);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
-setInterval(() => { if (S.events.length) { renderEvents(); renderCrew(); } }, 60000);
+if (!hosted) {
+  setInterval(() => { if (!document.hidden || Date.now() - lastPoll >= HIDDEN_POLL_MS) poll(); }, POLL_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  setInterval(() => { if (S.events.length) { renderEvents(); renderCrew(); } }, 60000);
+}
 </script>
 </body>
 </html>

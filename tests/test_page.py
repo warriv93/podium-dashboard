@@ -188,6 +188,8 @@ RADAR_RUN = {
 
 HARNESS = r"""
 const OUT = [];
+const FETCHED = [];
+const INTERVALS = [];
 const LISTENERS = {};
 const SCROLLS = [];
 const els = {};
@@ -215,14 +217,19 @@ Object.assign(globalThis, {
               addEventListener: (type, f) => (LISTENERS[type] ||= []).push(f), visibilityState: "visible", hidden: false, title: "", createElement: element },
   localStorage: { getItem: (k) => (FILES.localStorage || {})[k] ?? null, setItem() {}, removeItem() {} },
   addEventListener() {}, getComputedStyle: () => ({ position: "sticky" }), matchMedia: () => ({ matches: false }), scrollTo: (o) => SCROLLS.push(o), requestAnimationFrame: (f) => (f(), 0),
-  setInterval: () => 0, setTimeout: () => 0, MutationObserver: class { observe() {} }, CSS: { escape: String }, Node: { TEXT_NODE: 3 },
+  setInterval: (f, ms) => (INTERVALS.push(ms), 0), setTimeout: () => 0, MutationObserver: class { observe() {} }, CSS: { escape: String }, Node: { TEXT_NODE: 3 },
+  Blob: class { constructor(parts, { type = "" } = {}) { this.type = type; this.text = parts.map((p) => (typeof p === "string" ? p : String.fromCharCode(...p))).join(""); } },
+  atob: (b64) => Buffer.from(b64, "base64").toString("latin1"),
   fetch: async (path) => {
+    FETCHED.push(String(path));
     const at = String(path).split("?")[0], body = Object.hasOwn(FILES, at) ? FILES[at] : undefined;
     return { ok: body !== undefined, status: body === undefined ? 404 : 200, headers: { get: () => "application/json" },
              text: async () => body, json: async () => JSON.parse(body) };
   },
 });
 const PROTO = Object.getOwnPropertyNames(Object.prototype);
+if (FILES.source) window.PODIUM_SOURCE = FILES.source;
+URL.createObjectURL = (blob) => `blob:${blob.type}|${blob.text}`;
 /*PAGE*/
 (async () => {
   await poll();
@@ -249,6 +256,8 @@ const PROTO = Object.getOwnPropertyNames(Object.prototype);
   if (FILES.probe) OUT.push("PROBE " + JSON.stringify(await eval(FILES.probe)));
   const gained = Object.getOwnPropertyNames(Object.prototype).filter((k) => !PROTO.includes(k));
   if (gained.length) throw new Error(`Object.prototype gained ${gained}`);
+  OUT.push("FETCHED " + esc(JSON.stringify(FETCHED)));
+  OUT.push("INTERVALS " + JSON.stringify(INTERVALS));
   OUT.push("SCROLLS " + JSON.stringify(SCROLLS));
   OUT.push("FLASHED " + JSON.stringify(Object.keys(els).filter((k) => els[k].classes.has("flash")).map((k) => /data-id="([^"]*)"/.exec(k)?.[1])));
   OUT.push(`TITLE ${esc(document.title)}`);
@@ -307,14 +316,24 @@ def ago(**delta):
     return (datetime.now(timezone.utc) - timedelta(**delta)).isoformat()
 
 
+def run_harness(files, addCleanup):
+    """Runs the page's script in Node over `files` and returns the finished process, whose stdout is the JSON list of what it rendered."""
+    with open(PAGE) as f:
+        page = f.read()
+    script = page[page.index("<script>") + len("<script>"):page.rindex("</script>")]
+    tmp = tempfile.mkdtemp()
+    addCleanup(shutil.rmtree, tmp)
+    with open(os.path.join(tmp, "files.json"), "w") as f:
+        json.dump(files, f)
+    with open(os.path.join(tmp, "harness.js"), "w") as f:
+        f.write(HARNESS.replace("/*PAGE*/", script))
+    return subprocess.run(["node", os.path.join(tmp, "harness.js"), os.path.join(tmp, "files.json")],
+                          capture_output=True, text=True, cwd=tmp, timeout=60)
+
+
 @unittest.skipUnless(shutil.which("node"), "needs Node to run the page's script")
 class HostileRun(unittest.TestCase):
     def rendered(self, run=RUN, events=EVENTS, progress=PROGRESS, stories=("S1", "S2", "S4"), info=None, **files):
-        with open(PAGE) as f:
-            page = f.read()
-        script = page[page.index("<script>") + len("<script>"):page.rindex("</script>")]
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp)
         files = {**files, "localStorage": {HIDE_FINISHED: "0", **files.get("localStorage", {})}, "podium/podium.json": json.dumps(run), "podium/events.jsonl": "".join(json.dumps(e) + "\n" for e in events),
                  "/info": json.dumps({"runDir": "/run", "repoDir": "/repo", "run": "api", "watching": True, "me": "ann", "people": {},
                                       "orchestrator": run["orchestrator"], "paseoServer": X, "stale": False, **(info or {})}),
@@ -322,12 +341,7 @@ class HostileRun(unittest.TestCase):
                                        "hours": {"days": "Mon-Fri", "from": "07:00", "to": "17:00"}}),
                  "/git": json.dumps({"repos": [], "at": None}),
                  "progress": json.dumps({f"M1/{sid}": progress for sid in stories})}
-        with open(os.path.join(tmp, "files.json"), "w") as f:
-            json.dump(files, f)
-        with open(os.path.join(tmp, "harness.js"), "w") as f:
-            f.write(HARNESS.replace("/*PAGE*/", script))
-        r = subprocess.run(["node", os.path.join(tmp, "harness.js"), os.path.join(tmp, "files.json")],
-                           capture_output=True, text=True, cwd=tmp, timeout=60)
+        r = run_harness(files, self.addCleanup)
         self.assertEqual(r.returncode, 0, r.stderr)
         scan = Scan()
         self.html = json.loads(r.stdout)
@@ -3249,8 +3263,8 @@ class HostileRun(unittest.TestCase):
     def test_the_season_snooze_stays_global(self):
         with open(os.path.join(ROOT, "podium_dashboard", "season", "season.js")) as f:
             season = f.read()
-        self.assertIn('localStorage.getItem("podium-season-off")', season)
-        self.assertIn('localStorage.setItem("podium-season-off",', season)
+        self.assertIn('remembered("podium-season-off")', season)
+        self.assertIn('remember("podium-season-off",', season)
 
     RUNS = {"runs": [{"slug": "api", "port": 8765, "live": True, "used": DONE, "pinned": False, "title": "Acme", "current": True},
                      {"slug": "web", "port": 8766, "live": True, "used": DONE, "pinned": True, "title": X, "current": False},

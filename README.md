@@ -165,6 +165,19 @@ A milestone's status pill is a pulldown of its own, on the open card and in its 
 
 Beside it, a run with two or more people shows one avatar each (everyone in `podium.json`'s `people` or the `by` of an event; yours has a ring; past five people it shows four and a `+N` chip). A green dot means an event of theirs is under 15 minutes old: recent activity, not live presence. The tooltip names the milestones they own, the one they're on with its phase, and when they were last active.
 
+## Publishing the run as a Claude artifact
+
+`podium artifact build` writes `podium/artifact.html` (or `--out <path>`): the Podium page with the run's files inlined as a read-only snapshot, which an orchestrator publishes as one Claude artifact. The page carries the run's whole state, so keep the artifact private or shared with your organisation only. It holds `podium.json` (without this machine's `sync` keys), `events.jsonl`, the progress files of stories working or awaiting approval, the run-wide files no milestone claims, and the files of every milestone that isn't `done`, `dropped` or `moved`. A file belongs to the milestones `podium.json` points it to (artifacts, mock, brief, spec, archive, stories' briefs and progress files; an epic's mock and domain stories belong to each of its milestones) and to the one its name points to (`recon-note-m22.md`, `plan-m22.html`, `spec/m22/`, `mock/m22/`); it stays while any of them is unfinished. `handoffs.json` and this machine's own files never go in. The page must fit in 12 MiB (`--budget <MiB>`): past it, raster images are left out oldest first until it fits. The page lists every file left out, finished or dropped for size, as on a desk only.
+
+```
+PUBLISH <path> Podium · <title> <new|changed> <bytes> left-out=<n>   publish it, under that title
+CURRENT <url>                     nothing changed since the last publish
+OLDER <url> <publishedFrom>       this install is behind the one that last published: self-update first; no file
+TOOBIG <bytes> <budget>           still over the budget with every raster image left out; no file
+```
+
+`podium artifact record <url> [--out <path>]` stores the publish of the last built page in `project.artifact` (`url`, `by`, `at`, `publishedFrom`, and the `digest` the build wrote beside the page) with an `artifact` event; a change made after the build still needs the next publish. `podium artifact stale` marks a publish that was due and missed: `STALE-NEW` the first time, `STALE` after, until the next `record`.
+
 ## Quest report
 
 The quest tile's **📄 New status report** (**📄 New quest report** once the quest's last week has ended) asks the orchestrator for a report on the quest for product, UX and management, to read through in the Podium and publish as a commentable document. A start dialog picks what it covers: since the last report (the default during the quest, offered once there is one), the whole quest (the default once it ended) or from a date. The tile links the newest published report (with a small History link to its archive page, when it has one) and, while there is one, the draft.
