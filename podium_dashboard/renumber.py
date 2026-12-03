@@ -1,9 +1,15 @@
 """Repair a milestone record by command: `renumber` gives it a free id and `rm` takes it out of the run, each
 rewriting every place in podium.json that names it. Neither syncs nor prompts: `doctor --fix` and the sync heal call
 them too."""
+import glob
+import json
+import os
+import re
+import sys
 from dataclasses import dataclass
 
-from podium_dashboard.state import ref_of, split_ref
+from podium_dashboard.files import write_atomic
+from podium_dashboard.state import find_milestone, homed_milestones, next_id, ref_of, split_ref, valid_id
 
 
 class Refused(Exception):
@@ -52,34 +58,191 @@ def references(data, mid):
     return found
 
 
-def live(p, m):
+def live(p, m, force=False):
     """Why milestone `m` must not move or go, or None: a `repos/<id>/` checkout in the run dir, or a story's progress
-    file."""
-    raise NotImplementedError
+    file, which `force` passes once the milestone is done."""
+    repos = os.path.join(p.root, "repos")
+    for name in sorted(os.listdir(repos)) if os.path.isdir(repos) else []:
+        if name in (m["id"], m["id"].lower()) and os.path.isdir(os.path.join(repos, name)):
+            return f"{m['id']} has a checkout at repos/{name}/"
+    progress = sorted(glob.glob(os.path.join(p.dir, "stories", glob.escape(m["id"]), "*.progress")))
+    if progress and not (force and m.get("status") == "done"):
+        return f"{m['id']} has a story in progress: {os.path.relpath(progress[0], p.root)}"
+    return None
+
+
+RUN_DOC = r"(.+-){id}(\.md|\.html|\.logs)"
+RUN_DOC_FOLDERS = ("spec", "mock")
 
 
 def id_named_files(p, mid, new):
-    """[(src, dst)]: the files and folders carrying milestone id `mid` that a renumber to `new` moves."""
-    raise NotImplementedError
+    """[(src, dst)]: the files and folders carrying milestone id `mid` that a renumber to `new` moves: its stories
+    folder, and the run dir's documents whose name holds the id, lowercase, as a whole segment."""
+    pairs = [(os.path.join(p.dir, "stories", mid), os.path.join(p.dir, "stories", new))]
+    pairs += [(os.path.join(p.root, d, mid.lower()), os.path.join(p.root, d, new.lower())) for d in RUN_DOC_FOLDERS]
+    named = re.compile(RUN_DOC.format(id=re.escape(mid.lower())))
+    for name in sorted(os.listdir(p.root)):
+        found = named.fullmatch(name)
+        if found:
+            pairs.append((os.path.join(p.root, name), os.path.join(p.root, f"{found[1]}{new.lower()}{found[2]}")))
+    return [(src, dst) for src, dst in pairs if os.path.lexists(src)]
 
 
-def renumber(p, ref, new=None, reason=None):
+def located(p, ref):
+    """(epic id, milestone) `ref` names."""
+    m = find_milestone(p.data, ref)
+    return next(e for e, x in homed_milestones(p.data) if x is m), m
+
+
+def holder_epic(data, path):
+    """The epic a reference at `path` is written from, when it has one: its milestone's, or the active one's."""
+    if path[0] == "epics":
+        return str(data["epics"][path[1]].get("id"))
+    if path[0] in ("active", "people"):
+        return dig(data, path[:-1]).get("epic")
+    return None
+
+
+def naming(data, epic, mid):
+    """`references` to the milestone `mid` of `epic`: those naming its epic, and a bare id that is unique or written
+    from inside that epic."""
+    unique = sum(1 for _, m in homed_milestones(data) if m.get("id") == mid) == 1
+    names = lambda path, named: named == epic or (named is None and (unique or holder_epic(data, path) == epic))
+    return [(path, holder) for path, holder in references(data, mid) if names(path, split_ref(dig(data, path))[1])]
+
+
+def dig(data, path):
+    for key in path:
+        data = data[key]
+    return data
+
+
+def moved_path(p, value, moves):
+    """`value`, a path podium.json holds, pointing into the moved files' new places; None when it points at none."""
+    for base in (p.root, p.repo):
+        full = os.path.normpath(os.path.join(base, value))
+        for src, dst in moves:
+            if full == src or full.startswith(src + os.sep):
+                return os.path.relpath(dst + full[len(src):], base)
+    return None
+
+
+PATH_KEYS = ("path", "brief", "spec", "archive")
+
+
+def repoint(p, node, moves):
+    """Rewrite each path under a PATH_KEYS key below `node` that points at a moved file."""
+    items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+    for key, value in items:
+        if key in PATH_KEYS and isinstance(value, str) and "://" not in value:
+            node[key] = moved_path(p, value, moves) or value
+        else:
+            repoint(p, value, moves)
+
+
+def rekey_handoffs(p, old, new):
+    path = os.path.join(p.dir, "handoffs.json")
+    try:
+        with open(path) as f:
+            handoffs = json.load(f)
+    except (OSError, ValueError):
+        return
+    prefix = f"{old}/"
+    if isinstance(handoffs, dict) and any(k.startswith(prefix) for k in handoffs):
+        rekeyed = {f"{new}/{k[len(prefix):]}" if k.startswith(prefix) else k: v for k, v in handoffs.items()}
+        write_atomic(path, json.dumps(rekeyed, indent=2, ensure_ascii=False) + "\n")
+
+
+def free_id(p, new, prefix):
+    if new is None:
+        return next_id(p.data, prefix)
+    if not valid_id(new):
+        raise Refused(f"{new!r} is no milestone id")
+    if any(m.get("id") == new for _, m in homed_milestones(p.data)):
+        raise Refused(f"{new} is taken")
+    return new
+
+
+def renumber(p, ref, new=None, reason=None, force=False):
     """Give the milestone `ref` names the id `new`, else the next free one, moving its files and rewriting every
     reference to it; the caller saves. Raises Refused and changes nothing when it may not."""
-    raise NotImplementedError
+    epic, m = located(p, ref)
+    old = m["id"]
+    new = free_id(p, new, (re.match(r"[A-Za-z]*", old)[0] or "M"))
+    why = live(p, m, force)
+    if why:
+        raise Refused(why)
+    moves = id_named_files(p, old, new)
+    taken = [dst for _, dst in moves if os.path.lexists(dst)]
+    if taken:
+        raise Refused(f"{os.path.relpath(taken[0], p.root)} is in the way")
+    refs = naming(p.data, epic, old)
+    for src, dst in moves:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.rename(src, dst)
+    rekey_handoffs(p, old, new)
+    for path, _ in refs:
+        dig(p.data, path[:-1])[path[-1]] = new
+    m["id"] = new
+    repoint(p, p.data, moves)
+    moved = [os.path.relpath(src, p.root) for src, _ in moves]
+    p.event("renumbered", **{"from": old, "to": new, "epic": epic, "moved": moved}, **({"reason": reason} if reason else {}))
+    return Renumbered(old, new, epic, moved)
+
+
+REFERENCE_LISTS = ("deps", "waitsFor", "includes", "affects")
+
+
+def strip(data, path):
+    """Take the reference at `path` out: the entry of a reference list holding it, else its key."""
+    at = next((i for i in (len(path) - 1, len(path) - 2) if isinstance(path[i], int) and path[i - 1] in REFERENCE_LISTS),
+              len(path) - 1)
+    del dig(data, path[:at])[path[at]]
 
 
 def remove(p, ref, force=False):
     """Take the milestone `ref` names out of the run; `force` strips the references to it. Returns those stripped.
     Raises Refused and changes nothing when it may not."""
-    raise NotImplementedError
+    epic, m = located(p, ref)
+    why = live(p, m, force)
+    if why:
+        raise Refused(why)
+    refs = naming(p.data, epic, m["id"])
+    if refs and not force:
+        raise Refused(f"{m['id']} is referenced by {', '.join(dict.fromkeys(h for _, h in refs))}: --force strips them")
+    for path, _ in sorted(refs, key=lambda r: [str(x).zfill(9) if isinstance(x, int) else x for x in r[0]], reverse=True):
+        strip(p.data, path)
+    milestones = next(e for e in p.epics() if str(e.get("id")) == epic)["milestones"]
+    milestones[:] = [x for x in milestones if x is not m]
+    p.event("removed", m["id"], epic=epic)
+    return [h for _, h in refs]
+
+
+def parsed(args, usage, most):
+    rest = [a for a in args if a != "--force"]
+    if not 1 <= len(rest) <= most or any(a.startswith("--") for a in rest):
+        sys.exit(usage)
+    return rest, "--force" in args
 
 
 def cmd_renumber(p, args):
     """renumber <ref> [<new id>] [--force]: RENUMBERED <old>@<epic> -> <new> (<n> files)."""
-    raise NotImplementedError
+    rest, force = parsed(args, "renumber <milestone> [<new id>] [--force]", 2)
+    try:
+        done = renumber(p, rest[0], rest[1] if len(rest) > 1 else None, force=force)
+    except Refused as e:
+        sys.exit(f"podium: {e}")
+    p.save()
+    print(f"RENUMBERED {done.old}@{done.epic} -> {done.new} ({len(done.moved)} files)")
 
 
 def cmd_rm(p, args):
     """rm <ref> [--force]: REMOVED <id>@<epic>."""
-    raise NotImplementedError
+    rest, force = parsed(args, "rm <milestone> [--force]", 1)
+    epic, m = located(p, rest[0])
+    try:
+        remove(p, rest[0], force)
+    except Refused as e:
+        sys.exit(f"podium: {e}")
+    p.save()
+    print(f"REMOVED {m['id']}@{epic}")
