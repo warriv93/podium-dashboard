@@ -5,8 +5,8 @@ import sys
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from podium_dashboard.renumber import mentions
-from podium_dashboard.state import duplicate_lines, homed_milestones, milestone_homes, ref_of, split_ref
+from podium_dashboard.renumber import Refused, dig, mentions, renumber
+from podium_dashboard.state import find_milestone, homed_milestones, milestone_homes, ref_of, split_ref
 
 UNKNOWN_KEYS = ("prs",)
 
@@ -16,6 +16,7 @@ class Problem:
     kind: str
     line: str
     fix: Optional[Callable[[], str]]
+    why: str = "a person must decide"
 
 
 def pr_states(p):
@@ -52,10 +53,39 @@ def names_nothing(known, ref):
     return mid not in known or epic not in (None, *known[mid])
 
 
-def missing(data):
-    known = milestone_homes(data)
-    return [Problem("MISSING", f"MISSING {holder} {field} {value}", None)
-            for _, holder, field, value in mentions(data) if names_nothing(known, value)]
+def clearing_active(p, path, value):
+    def clear():
+        del dig(p.data, path[:-1])[path[-1]]
+        return f"FIXED cleared active {value}"
+    return clear
+
+
+def missing(p):
+    known = milestone_homes(p.data)
+    return [Problem("MISSING", f"MISSING {holder} {field} {value}",
+                    clearing_active(p, path, value) if field == "active" else None)
+            for path, holder, field, value in mentions(p.data) if names_nothing(known, value)]
+
+
+def renumbering(p, ref):
+    def renumber_mine():
+        done = renumber(p, ref, reason="doctor")
+        return f"FIXED renumbered {ref} -> {done.new}"
+    return renumber_mine
+
+
+def duplicates(p):
+    found = []
+    for mid, epics in milestone_homes(p.data).items():
+        if len(epics) < 2:
+            continue
+        mine = [e for e in epics if find_milestone(p.data, f"{mid}@{e}").get("owner") == p.me]
+        line = f"DUPLICATE {mid} in {', '.join(epics)}"
+        if len(mine) == 1:
+            found.append(Problem("DUPLICATE", line, renumbering(p, f"{mid}@{mine[0]}")))
+        else:
+            found.append(Problem("DUPLICATE", line, None, "both copies are mine" if mine else "neither copy is mine"))
+    return found
 
 
 def pr_problems(p):
@@ -79,14 +109,31 @@ def unknown_keys(data):
 def problems(p):
     """[Problem]: DUPLICATE, MISSING, PR-DRIFT, PR-NO-EVENT and UNKNOWN-KEY findings of the run; `fix` returns the
     `FIXED …` line, or is None when a person must decide."""
-    found = [Problem("DUPLICATE", line, None) for line in duplicate_lines(p.data)] + missing(p.data)
+    found = duplicates(p) + missing(p)
     drift = pr_problems(p)
     return found + [x for kind in ("PR-DRIFT", "PR-NO-EVENT") for x in drift if x.kind == kind] + unknown_keys(p.data)
 
 
+def healed(problem):
+    if problem.fix is None:
+        return f"LEFT {problem.line}: {problem.why}"
+    try:
+        return problem.fix()
+    except Refused as e:
+        return f"LEFT {problem.line}: {e}"
+
+
 def cmd_doctor(p, args):
     """doctor [--fix]: OK, or one line per problem; --fix prints FIXED and LEFT lines."""
+    if args not in ([], ["--fix"]):
+        sys.exit("doctor [--fix]")
     found = problems(p)
+    if args:
+        lines = [healed(problem) for problem in found]
+        if any(line.startswith("FIXED") for line in lines):
+            p.save()
+        print("\n".join(lines)) if lines else None
+        sys.exit(1 if any(line.startswith("LEFT") for line in lines) else 0)
     for problem in found:
         print(problem.line)
     if not found:

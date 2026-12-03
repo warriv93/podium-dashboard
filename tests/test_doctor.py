@@ -69,3 +69,75 @@ class Doctor(Cli):
     def test_a_decision_affecting_no_milestone_is_missing(self):
         data = run_data(decisions=[{"id": "D1", "affects": ["M1", "M5"]}])
         self.assertEqual(self.doctor(data, code=1), ["MISSING D1 affects M5"])
+
+
+def clashing(owners=("ann", "bob")):
+    return {"project": {"title": "T"}, "active": {"epic": "us1", "milestone": "M4"},
+            "epics": [{"id": "us1", "milestones": [milestone("M4", owner=owners[0])]},
+                      {"id": "us2", "milestones": [milestone("M4", owner=owners[1])]}]}
+
+
+class DoctorFix(Cli):
+    def setUp(self):
+        super().setUp()
+        self.env["PODIUM_ME"] = "bob"
+
+    def fix(self, data, code=0):
+        run = self.run_at(os.path.join(self.tmp, "run"), data)
+        self.run = run
+        return self.podium("doctor", "--fix", cwd=run, code=code).stdout.splitlines()
+
+    def test_my_copy_of_a_duplicate_is_renumbered_and_the_run_is_clean_after(self):
+        self.assertEqual(self.fix(clashing()), ["FIXED renumbered M4@us2 -> M5"])
+        self.assertEqual(self.podium("doctor", cwd=self.run).stdout.splitlines(), ["OK"])
+        self.assertEqual(self.state(self.run)["epics"][1]["milestones"][0]["id"], "M5")
+
+    def test_an_active_naming_no_milestone_is_cleared(self):
+        data = run_data(active={"epic": "e", "milestone": "M9"})
+        self.assertEqual(self.fix(data), ["FIXED cleared active M9"])
+        self.assertNotIn("milestone", self.state(self.run)["active"])
+
+    def test_a_duplicate_with_both_or_neither_copy_mine_is_left(self):
+        for owners, why in ((("bob", "bob"), "both copies are mine"), (("ann", "cy"), "neither copy is mine")):
+            with self.subTest(owners=owners):
+                data = clashing(owners)
+                self.assertEqual(self.fix(data, code=1), [f"LEFT DUPLICATE M4 in us1, us2: {why}"])
+                self.assertEqual(self.state(self.run)["epics"], data["epics"])
+
+    def test_a_live_copy_of_mine_is_left_with_the_reason(self):
+        run = self.run_at(os.path.join(self.tmp, "run"), clashing())
+        os.makedirs(os.path.join(run, "repos", "M4"))
+        out = self.podium("doctor", "--fix", cwd=run, code=1).stdout.splitlines()
+        self.assertEqual(out, ["LEFT DUPLICATE M4 in us1, us2: M4 has a checkout at repos/M4/"])
+
+    def test_a_missing_dependency_and_pr_drift_are_left(self):
+        data = run_data()
+        data["epics"][0]["milestones"][1].update(
+            deps=["M9"], repos={"api": {"pr": {"number": 5, "state": "merged"}}})
+        events = [{"type": "pr", "repo": "api", "number": 5, "state": "open"}]
+        run = self.run_at(os.path.join(self.tmp, "run"), data)
+        with open(os.path.join(run, "podium", "events.jsonl"), "w") as f:
+            f.writelines(json.dumps(e) + "\n" for e in events)
+        out = self.podium("doctor", "--fix", cwd=run, code=1).stdout.splitlines()
+        self.assertEqual(len(out), 2)
+        self.assertTrue(out[0].startswith("LEFT MISSING M2 deps M9: "))
+        self.assertTrue(out[1].startswith("LEFT PR-DRIFT M2 api #5 field=merged event=open: "))
+        self.assertEqual(self.state(run)["epics"], data["epics"])
+
+    def test_a_clean_run_prints_nothing_and_exits_0(self):
+        self.assertEqual(self.fix(run_data()), [])
+
+    def test_several_fixes_print_each_and_leave_the_exit_code_to_what_remains(self):
+        data = clashing()
+        data["active"] = {"epic": "us1", "milestone": "M9"}
+        self.assertEqual(self.fix(data), ["FIXED renumbered M4@us2 -> M5", "FIXED cleared active M9"])
+        saved = self.state(self.run)
+        self.assertEqual((saved["epics"][1]["milestones"][0]["id"], "milestone" in saved["active"]), ("M5", False))
+
+    def test_fixed_and_left_lines_come_together_and_exit_1(self):
+        data = clashing()
+        data["active"] = {"epic": "us1", "milestone": "M9"}
+        data["epics"][0]["milestones"][0]["deps"] = ["M8"]
+        out = self.fix(data, code=1)
+        self.assertEqual(out[:2], ["FIXED renumbered M4@us2 -> M5", "FIXED cleared active M9"])
+        self.assertEqual(out[2:], ["LEFT MISSING M4@us1 deps M8: a person must decide"])
