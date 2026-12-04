@@ -58,12 +58,22 @@ COMMANDS
         id (as next-id picks it), pulling first when the run syncs, with an
         `added` event. Prints only the id, as `M31`. JSON carrying an id, or an
         unknown epic, exits 1 and writes nothing.
-    doctor [--fix]
+    doctor [--fold] [--fix]
         What is broken in the run, one line each: DUPLICATE, MISSING (a
         reference naming no milestone), PR-DRIFT, PR-NO-EVENT and UNKNOWN-KEY,
         then exit 1; a clean run prints `OK`. --fix heals what is safe and
         prints only `FIXED <what>` per fix and `LEFT <finding>: <why>` per one a
         person must settle; nothing on a clean run.
+        --fold checks only that folding your op log (podium/log/<you>.jsonl)
+        rebuilds podium.json: `FOLD OK <n> events <ms> ms`, else one
+        `FOLD-DRIFT <path>` per differing path, or `FOLD-NO-LOG` before your
+        first save, and exit 1. --fold --fix appends one snapshot to your log
+        and prints `FIXED fold snapshot`.
+    pr <milestone>[@<epic>] [<repo>] <number|url> <state>
+        Record the milestone's PR (the repo's, when given) as {number, url,
+        state} and its `pr` event in one write; state is draft, open, merged or
+        closed, and a .../pull/<n> URL gives the number. Prints
+        `PR <ref> [<repo>] #<n> <state>`.
     renumber <milestone> [<new id>] [--force]
         Give the milestone the new id, else the next free one: its deps,
         waitsFor, movedTo, includes, active (top level and per person),
@@ -290,8 +300,8 @@ import importlib
 import os
 import sys
 
-from podium_dashboard import (__version__, allocate, artifact, decisions, doctor, extension, findings, ports, renumber, sync,
-                              tokens, update)
+from podium_dashboard import (__version__, allocate, artifact, decisions, doctor, extension, findings, ports, pr, renumber,
+                              sync, tokens, update)
 from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, cmd_claim, cmd_get, cmd_hours, cmd_human,
                                        cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
                                        cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
@@ -300,7 +310,7 @@ from podium_dashboard.state import Ambiguous, NotFound, Podium, find_run
 
 COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_batch, "ready": cmd_ready,
             "next-id": cmd_next_id, "add": allocate.cmd_add, "doctor": doctor.cmd_doctor, "rm": renumber.cmd_rm,
-            "renumber": renumber.cmd_renumber,
+            "renumber": renumber.cmd_renumber, "pr": pr.cmd_pr,
             "ls": cmd_ls, "human": cmd_human, "hours": cmd_hours, "assume": cmd_assume, "assumptions": cmd_assumptions,
             "settle": cmd_settle, "move": cmd_move, "log": cmd_log, "requests": cmd_requests, "init": cmd_init,
             "sync": sync.cmd_sync, "whoami": cmd_whoami, "claim": cmd_claim, "release": cmd_release,

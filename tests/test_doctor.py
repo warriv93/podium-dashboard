@@ -4,8 +4,9 @@ import os
 import contextlib
 import io
 import unittest
+import unittest.mock
 
-from podium_dashboard import doctor, sync
+from podium_dashboard import doctor, fold, state, sync
 from tests.test_cli import Cli
 from tests.test_sync import SyncCase
 
@@ -169,3 +170,43 @@ class DoctorFixWhileSyncing(SyncCase):
             doctor.cmd_doctor(p, ["--fix"])
         self.assertRegex(out.getvalue(), r"FIXED renumbered M4@us2 -> M5\nSAVED ")
         self.assertEqual(sync.save(p), "UNCHANGED")
+
+
+class DoctorFold(Cli):
+    def doctor(self, *args, report=None):
+        p = state.Podium(self.run_at(os.path.join(self.tmp, "run"), run_data()))
+        out = io.StringIO()
+        with unittest.mock.patch.object(fold, "check", return_value=report) as check, \
+                unittest.mock.patch.object(fold, "heal", return_value="FIXED fold snapshot") as heal, \
+                contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as exit_:
+            doctor.cmd_doctor(p, list(args))
+        self.check, self.heal = check, heal
+        return out.getvalue().splitlines(), exit_.exception.code
+
+    def test_a_log_folding_to_podium_json_prints_fold_ok_with_its_size_and_time(self):
+        self.assertEqual(self.doctor("--fold", report=fold.FoldReport(12, 3, [])), (["FOLD OK 12 events 3 ms"], 0))
+
+    def test_each_drifted_path_prints_one_line_and_exits_1(self):
+        drift = [["updatedAt"], ["epics", {"id": "e"}, "milestones", {"id": "M1"}, "status"]]
+        self.assertEqual(self.doctor("--fold", report=fold.FoldReport(2, 1, drift)),
+                         (["FOLD-DRIFT updatedAt", "FOLD-DRIFT epics[e].milestones[M1].status"], 1))
+
+    def test_a_run_without_a_log_says_so(self):
+        self.assertEqual(self.doctor("--fold", report=fold.FoldReport(0, 0, None)), (["FOLD-NO-LOG"], 1))
+
+    def test_fix_heals_every_drifted_path_with_one_snapshot(self):
+        report = fold.FoldReport(2, 1, [["a"], ["b"], ["c"]])
+        self.assertEqual(self.doctor("--fold", "--fix", report=report), (["FIXED fold snapshot"], 0))
+        self.heal.assert_called_once()
+
+    def test_fix_leaves_a_missing_log_to_the_next_save(self):
+        lines, code = self.doctor("--fold", "--fix", report=fold.FoldReport(0, 0, None))
+        self.assertEqual((len(lines), code), (1, 1))
+        self.assertTrue(lines[0].startswith("LEFT FOLD-NO-LOG: "))
+        self.heal.assert_not_called()
+
+    def test_a_plain_doctor_never_folds(self):
+        for args in ([], ["--fix"]):
+            with self.subTest(args=args):
+                self.doctor(*args)
+                self.check.assert_not_called()

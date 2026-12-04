@@ -1,11 +1,12 @@
 """Report what is broken in a run, and with --fix heal what is safe to heal without a person."""
+import functools
 import os
 import re
 import sys
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from podium_dashboard import sync
+from podium_dashboard import fold, sync
 from podium_dashboard.files import records
 from podium_dashboard.renumber import Refused, dig, mentions, renumber
 from podium_dashboard.state import homed_milestones, milestone_homes, ref_of, split_ref
@@ -124,6 +125,23 @@ def problems(p):
     return found + [x for kind in ("PR-DRIFT", "PR-NO-EVENT") for x in drift if x.kind == kind] + unknown_keys(p.data)
 
 
+def path_text(path):
+    """An op path as `epics[e].milestones[M1].status`."""
+    text = ""
+    for step in path:
+        text += f"[{step['id']}]" if isinstance(step, dict) else f"{'.' if text else ''}{step}"
+    return text
+
+
+def fold_problems(p, report):
+    """One FOLD-DRIFT Problem per path where the fold of this person's log and podium.json differ, all healed by one
+    snapshot; FOLD-NO-LOG before this person's first save."""
+    if report.drift is None:
+        return [Problem("FOLD-NO-LOG", "FOLD-NO-LOG", None, "your next save starts the log")]
+    snapshot = functools.cache(lambda: fold.heal(p))
+    return [Problem("FOLD-DRIFT", f"FOLD-DRIFT {path_text(path)}", snapshot) for path in report.drift]
+
+
 def healed(problem):
     if problem.fix is None:
         return f"LEFT {problem.line}: {problem.why}"
@@ -134,20 +152,25 @@ def healed(problem):
 
 
 def cmd_doctor(p, args):
-    """doctor [--fix]: OK, or one line per problem; --fix prints FIXED and LEFT lines."""
-    if args not in ([], ["--fix"]):
-        sys.exit("doctor [--fix]")
-    found = problems(p)
-    if args:
-        lines = [healed(problem) for problem in found]
+    """doctor [--fold] [--fix]: OK, or one line per problem; --fix prints FIXED and LEFT lines. --fold checks the op
+    log's fold instead, and its fix writes only the log."""
+    if args not in ([], ["--fix"], ["--fold"], ["--fold", "--fix"]):
+        sys.exit("doctor [--fold] [--fix]")
+    if "--fold" in args:
+        report = fold.check(p)
+        found, clean = fold_problems(p, report), f"FOLD OK {report.events} events {report.ms} ms"
+    else:
+        found, clean = problems(p), "OK"
+    if "--fix" in args:
+        lines = list(dict.fromkeys(healed(problem) for problem in found))
         if lines:
             print("\n".join(lines))
-        if any(line.startswith("FIXED") for line in lines):
+        if "--fold" not in args and any(line.startswith("FIXED") for line in lines):
             p.save()
             sync.autosave(p)
         sys.exit(1 if any(line.startswith("LEFT") for line in lines) else 0)
     for problem in found:
         print(problem.line)
     if not found:
-        print("OK")
+        print(clean)
     sys.exit(1 if found else 0)

@@ -24,6 +24,7 @@ from podium_dashboard.files import NOW, write_atomic
 from podium_dashboard.human import (DAYS, HOURS, HUMAN_FILE, availability, day_set, human_hours,  # noqa: F401
                                     human_line, human_state, in_hours, local, me, next_change, write_human)
 from podium_dashboard.merge import DuplicateIds, rebase
+from podium_dashboard.oplog import LogSkipped, OpLog, diff
 
 STAGES = ("STARTED", "RED", "GREEN", "REFACTOR", "FIX", "NOTE", "CONTRACT", "COMMITTED", "FAILED")
 ACT_ON = {"confirm", "reverse", "asana", "asana-done", "asana-complete"}
@@ -69,6 +70,8 @@ class Podium:
         self.repo = os.path.dirname(self.root)
         self.held = None
         self.new_events = []
+        self.changes = []
+        self.oplog = OpLog(os.path.join(self.dir, "log"))
         self.rewritten = {}
         self.lock_fd, self.lock_depth = None, 0
         self._me = None
@@ -140,7 +143,26 @@ class Podium:
             self.adopt_later()
             self.data["updatedAt"] = NOW()
             write_atomic(self.path, json.dumps(self.data, indent=2, ensure_ascii=False) + "\n")
+            self.log(fresh, self.data)
+            self.changes = []
             self.base = copy.deepcopy(self.data)
+
+    def change(self, type_, **fields):
+        """Name what the next save means beyond its field changes, as `type_` with `fields`: its op log line says so."""
+        self.changes.append({"type": type_, **fields})
+
+    def log(self, before, after, type_=None, **fields):
+        """Append the ops from `before` to `after` to this person's op log, as `type_`, else as the one change named
+        since the last save, else `batch` with every one under `changes`, else `set`. A log that can't be written is
+        reported and skipped: podium.json is already saved."""
+        if type_ is None and len(self.changes) == 1:
+            type_, fields = self.changes[0]["type"], {k: v for k, v in self.changes[0].items() if k != "type"}
+        elif type_ is None and self.changes:
+            type_, fields = "batch", {"changes": self.changes}
+        try:
+            self.oplog.append(self.me, type_ or "set", diff(before, after), before, **fields)
+        except LogSkipped as e:
+            print(f"LOG SKIPPED {e}", file=sys.stderr)
 
     def event(self, type_, milestone=None, story=None, **fields):
         backdated = bool(fields.get("at"))

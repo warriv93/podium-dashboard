@@ -71,6 +71,30 @@ Read several stories or milestones with one `podium ls stories|milestones [--mil
 
 Every verb that changes a milestone should call it and accept `--force`.
 
+## The op log and its checks
+
+Every write of `podium.json` appends a line to `podium/log/<you>.jsonl` (format in `SCHEMA.md`). A command or extension that means more than a field change names it before saving, `p.change("<type>", **fields)`, and the save's line takes that type (several make one `batch` line listing them). A save whose line can't be written still saves and prints one line to stderr:
+
+```
+LOG SKIPPED <why>
+```
+
+`podium pr <milestone>[@<epic>] [<repo>] <number|url> <state>` records a milestone's PR (its repo's when a repo is given) as `{number, url, state}` and its `pr` event in one write, `state` one of `draft`, `open`, `merged`, `closed`; a `.../pull/<n>` URL gives the number. It is refused, as other milestone verbs are, for a ref naming no milestone or several, and for a milestone someone else owns. It prints:
+
+```
+PR <ref> [<repo>] #<n> <state>
+```
+
+`podium doctor --fold` checks only that folding your own log rebuilds `podium.json`; a plain `doctor` never folds. It prints one of, exiting 0 on the first and 1 otherwise:
+
+```
+FOLD OK <n> events <ms> ms
+FOLD-DRIFT <path>                 one per path where the fold and podium.json differ, such as epics[e].milestones[M1].status
+FOLD-NO-LOG                       no log yet: your next save starts it
+```
+
+`podium doctor --fold --fix` appends one `snapshot` line however many paths drifted and prints `FIXED fold snapshot` once, or `LEFT FOLD-NO-LOG: <why>`. It writes only the log.
+
 ## HTTP API
 
 `podium server [--dir D] [--port P] [--idle 60] [--detach] [--git-every 5] [--version-every 30] [--lan]` serves the page and the run on `127.0.0.1`, on the run's leased port (below). It stops after `--idle` minutes without use (0 never).

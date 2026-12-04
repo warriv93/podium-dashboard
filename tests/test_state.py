@@ -5,6 +5,7 @@ Each test builds a run in a temp dir: a git repo `api` with a feature worktree, 
 podium/podium.json, and runs `python3 -m podium_dashboard` on it.
 """
 import ast
+import contextlib
 import io
 import json
 import os
@@ -464,6 +465,80 @@ class Writes(Run):
             self.assertEqual(json.load(f)["epics"][0]["milestones"][0]["stories"][0]["note"], "x")
 
 
+class OpLogWrites(Run):
+    def setUp(self):
+        super().setUp()
+        self.env["PODIUM_ME"] = "ann"
+        patcher = unittest.mock.patch.dict(os.environ, {"PODIUM_ME": "ann"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def log(self):
+        with open(os.path.join(self.run_dir, "podium", "log", "ann.jsonl")) as f:
+            return [json.loads(line) for line in f]
+
+    def story_path(self, sid, key):
+        return ["epics", {"id": "e"}, "milestones", {"id": "M1"}, "stories", {"id": sid}, key]
+
+    def test_a_set_logs_one_set_line_holding_exactly_the_change_and_updated_at(self):
+        self.podium("set", "S1", "status=working")
+        (line,) = self.log()
+        self.assertEqual((line["type"], line["by"], line["id"]), ("set", "ann", "ann:1"))
+        self.assertEqual(line["ops"], [{"path": self.story_path("S1", "status"), "op": "=", "value": "working"},
+                                       {"path": ["updatedAt"], "op": "=", "value": self.state()["updatedAt"]}])
+
+    def test_a_save_logs_only_its_own_change(self):
+        first, second = state.Podium(self.run_dir), state.Podium(self.run_dir)
+        first.story("S1")[1]["status"] = "working"
+        second.story("S2")[1]["title"] = "Mine"
+        with unittest.mock.patch.object(state, "NOW", side_effect=["2026-01-01T00:00:00+00:00", "2026-01-01T00:00:01+00:00"]):
+            first.save()
+            second.save()
+        ops = self.log()[1]["ops"]
+        self.assertEqual([op["path"] for op in ops], [self.story_path("S2", "title"), ["updatedAt"]])
+
+    def test_unwritable_log_still_saves_and_says_log_skipped(self):
+        with open(os.path.join(self.run_dir, "podium", "log"), "w"):
+            pass
+        p = state.Podium(self.run_dir)
+        p.story("S1")[1]["status"] = "working"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            p.save()
+        self.assertEqual(self.stories()["S1"]["status"], "working")
+        self.assertRegex(err.getvalue(), r"^LOG SKIPPED .+\n$")
+
+    def test_podium_json_bytes_are_those_of_a_save_without_the_log(self):
+        path = os.path.join(self.run_dir, "podium", "podium.json")
+
+        def saved():
+            self.write()
+            with unittest.mock.patch.object(state, "NOW", lambda: "2026-01-01T00:00:00+00:00"):
+                p = state.Podium(self.run_dir)
+                p.story("S1")[1]["status"] = "working"
+                p.save()
+            with open(path, "rb") as f:
+                return f.read()
+        logged = saved()
+        with unittest.mock.patch.object(state.Podium, "log"):
+            self.assertEqual(saved(), logged)
+
+    def test_one_change_names_the_line_and_two_make_a_batch(self):
+        p = state.Podium(self.run_dir)
+        p.change("moved", milestone="M1", to="e2")
+        p.save()
+        p.change("released", milestone="M1")
+        p.change("claimed", kind="milestone", item="M1", owner="ann")
+        p.save()
+        p.save()
+        moved, batch, plain = self.log()
+        self.assertEqual((moved["type"], moved["milestone"], moved["to"]), ("moved", "M1", "e2"))
+        self.assertEqual((batch["type"], batch["changes"]), ("batch", [
+            {"type": "released", "milestone": "M1"},
+            {"type": "claimed", "kind": "milestone", "item": "M1", "owner": "ann"}]))
+        self.assertEqual(plain["type"], "set")
+
+
 class CheckoutPath(Run):
     def test_a_checkout_inside_the_run_dir_counts_only_under_repos_or_worktrees(self):
         p = state.Podium(self.run_dir)
@@ -659,6 +734,11 @@ class Boundaries(unittest.TestCase):
     def test_the_state_core_sits_below_the_repair_verbs_and_sync(self):
         self.assertEqual(self.imports("state") & {"renumber", "allocate", "doctor", "sync"}, set())
         self.assertEqual(self.imports("renumber") & {"sync", "doctor"}, set())
+
+    def test_the_op_log_is_pure_and_the_fold_check_and_pr_verb_sit_below_doctor_and_sync(self):
+        self.assertEqual(self.imports("oplog") & {"state", "sync", "doctor", "renumber", "commands", "pr", "fold"}, set())
+        self.assertEqual(self.imports("pr") & {"doctor", "sync"}, set())
+        self.assertEqual(self.imports("fold") & {"doctor", "sync", "commands"}, set())
 
 
 if __name__ == "__main__":

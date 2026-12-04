@@ -14,6 +14,7 @@ Unknown keys in `podium.json` pass through every command untouched, so an orches
 | `handoffs.json` | the server | yes |
 | planning docs (`*.md` and `**/*.md` anywhere in the run dir, `spec/**`, `mock/**`, `domain-stories/**`) | orchestrator | yes, unless this machine's lists leave them out |
 | documents `podium.json` references inside the run dir, a milestone's or epic's `mock` path among them: the references of your own milestones, plus the epics' specs, mocks and artifacts and the quest doc (every reference in a run without owners or `people`) | orchestrator | yes, even when no include covers them; never a Python file, a native module or an excluded one. A pull writes the ones any reference names |
+| `log/<person>.jsonl` | every write of `podium.json` on this machine | never (each machine keeps its own) |
 | `requests.jsonl` | the server | never |
 | `cursor.json` | `podium requests` | never |
 | `watcher.json` | `podium watch` | never |
@@ -164,6 +165,32 @@ One JSON object per line, appended in time order: `{"at": "<ISO time>", "type": 
 `planned`, `grilled`, `phase` (`phase`), `status` (`text`), `dispatched` (`backend`, `model`), `commit` (`sha`, `subject`), `merged` (`into`, `wave`), `pr` (`number`, `state`, and `repo` in a run whose orchestrator names one, as `{repo, number, state}`; without it `{number, state}`: `podium doctor` reads the last one per number, matched on `repo` when the event names one), `conflict`, `retry` (`attempt`, `reason`), `failed` (`reason`), `approval` (`tool`), `landed` (`sha`, `repo`, `subject`).
 
 An event is major, and saves the run when sync is on, if its type is `status`, `grilled`, `failed`, `landed`, `settled`, `owner`, `moved`, `decision`, `decision-closed`, `added`, `removed` or `renumbered`, a `phase` of `spec`, `architecture` or `build`, or a `merged` with `wave: true`. An extension can replace this rule with `SYNC_MAJOR`, except for `finding`, `finding-resolved` and `reviewed`, which always save. A run also saves when a command changes which documents it uploads: the references of your own milestones, plus the epics' specs and artifacts and the quest doc (a milestone's or story's `brief`, `spec`, `archive` or `artifacts`, a milestone's `mock` path; an epic's `spec`, `mock` path or `artifacts`; the quest's `doc`), with no event needed, and the watcher saves when one of those documents changed on disk since the last save here.
+
+## Op log (`log/<person>.jsonl`)
+
+The op log: one line per write of `podium.json` by `<person>` (`podium whoami`), appended under the run's lock right after the write, so folding the lines in file order rebuilds `podium.json`. A line that can't be written leaves `podium.json` saved and prints `LOG SKIPPED <why>` to stderr.
+
+Each line is `{"v": 1, "id": "<person>:<seq>", "at": "<ISO time>", "by": "<person>", "type": "<type>", "ops": [...], ...}`. `seq` counts up from 1 per person: one past the last line that parses, so a line torn by a crash is skipped and its number never reused. A reader skips a line whose `v` it doesn't know.
+
+An op is `{"path": [...], "op": "=", "value": <JSON>}` or `{"path": [...], "op": "del"}`, applied in order. A path step is an object key, or `{"id": <id>}` for the item with that id in a list of objects whose ids are all unique: `=` replaces that item, or appends it when no item holds the id, and `del` removes it. Any other list that changed, and a list of ids whose order changed or that gained an item before its end, is set whole at its own path. An empty path sets the whole state. The ops of a line take `podium.json` from what was on disk when the write began to what it wrote, so a write another command made meanwhile is never in this one's line.
+
+| `type` | Written by | Extra keys |
+|---|---|---|
+| `genesis` | the first line of a log | `state`: `podium.json` before the first logged write; no `ops` |
+| `snapshot` | `doctor --fold --fix` | `state`: `podium.json` as it is; no `ops` |
+| `set` | any write that names no change (`set`, `batch`, the page, an extension) | |
+| `pulled` | a sync pull or a save's merge | `sha` of the remote tip merged |
+| `claimed` | `claim`, `decision claim` | `kind`, `item`, `owner`, `from` |
+| `released` | `release` | `milestone` |
+| `given` | handing a milestone over | `milestone`, `to`, `from` |
+| `milestone-added` | `add` | `milestone`, `epic` |
+| `moved` | `move` | `milestone`, `to`, `pattern` |
+| `renumbered` | `renumber`, a sync heal | `from`, `to`, `epic`, `moved` |
+| `removed` | `rm` | `milestone`, `epic` |
+| `pr` | `pr` | `milestone`, `repo`, `number`, `url`, `state` |
+| `batch` | a write naming several changes | `changes`: each as `{"type", ...its keys}` |
+
+Folding starts from `{}`, starts over at each `genesis` and `snapshot` from its `state`, applies the `ops` of every other type in the table, and skips any other type.
 
 ## Progress files
 
