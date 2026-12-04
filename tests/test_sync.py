@@ -115,6 +115,17 @@ class SyncCase(unittest.TestCase):
         """))
         os.chmod(hook, 0o755)
 
+    def assert_a_pull_writes_only(self, *files):
+        b = self.run_in(self.clone("b"), None, include=["**"])
+        self.assertRegex(sync.pull(b), r"^PULLED ")
+        self.assertEqual(self.files_written(b), list(files))
+
+    def files_written(self, p):
+        """The run dir's files besides those this machine writes for itself: its sync record and its op log."""
+        own = {os.path.join(p.dir, "synced.json"), p.oplog.path(p.me)}
+        return sorted(os.path.relpath(os.path.join(d, n), p.root) for d, _, ns in os.walk(p.root) for n in ns
+                      if os.path.join(d, n) not in own)
+
     def remote_tip(self):
         return git("--git-dir", self.bare, "for-each-ref", "--format=%(objectname)", REF).strip() or None
 
@@ -380,11 +391,7 @@ class Pull(SyncCase):
                         "repos/api/x": "x\n", "worktrees/w/x": "x\n", "S1.logs/out.txt": "x\n",
                         "podium/stories/M1/S1.logs/out.txt": "x\n", "podium/.GIT/config": "x\n",
                         "podium/.git\u200c/hooks/pre-commit": "x\n"})
-        b = self.run_in(self.clone("b"), None, include=["**"])
-        self.assertRegex(sync.pull(b), r"^PULLED ")
-        found = sorted(os.path.relpath(os.path.join(d, n), b.root) for d, _, ns in os.walk(b.root) for n in ns
-                       if n != "synced.json")
-        self.assertEqual(found, ["docs/in.md", "podium/podium.json"])
+        self.assert_a_pull_writes_only("docs/in.md", "podium/podium.json")
 
     def test_python_code_never_syncs_either_way(self):
         a = self.run_in(self.clone("a"), {**DATA, "sync": {}}, include=["podium/**"])
@@ -395,11 +402,7 @@ class Pull(SyncCase):
         self.push_tree({"podium/podium.json": json.dumps({**DATA, "sync": {"include": ["**"]}}), "podium/ext.py": "x\n",
                         "lib/ext.pyc": "x\n", "lib/evil.pth": "x\n", "lib/_ext.cpython-39-darwin.so": "x\n",
                         "lib/ext.dylib": "x\n", "lib/ext.pyd": "x\n", "docs/in.md": "x\n"})
-        b = self.run_in(self.clone("b"), None, include=["**"])
-        self.assertRegex(sync.pull(b), r"^PULLED ")
-        found = sorted(os.path.relpath(os.path.join(d, n), b.root) for d, _, ns in os.walk(b.root) for n in ns
-                       if n != "synced.json")
-        self.assertEqual(found, ["docs/in.md", "podium/podium.json"])
+        self.assert_a_pull_writes_only("docs/in.md", "podium/podium.json")
 
     def test_the_never_synced_names_never_sync_either_way_in_any_case(self):
         def shouted(pattern):
@@ -415,11 +418,7 @@ class Pull(SyncCase):
         self.assertEqual(self.remote_files(), ["DOCS/NOTES.MD", "podium/podium.json"])
         self.push_tree({"podium/podium.json": json.dumps({**DATA, "sync": {"include": ["**"]}}), "DOCS/NOTES.MD": "y\n",
                         **{rel: "x\n" for rel in never}})
-        b = self.run_in(self.clone("b"), None, include=["**"])
-        self.assertRegex(sync.pull(b), r"^PULLED ")
-        found = sorted(os.path.relpath(os.path.join(d, n), b.root) for d, _, ns in os.walk(b.root) for n in ns
-                       if n != "synced.json")
-        self.assertEqual(found, ["DOCS/NOTES.MD", "podium/podium.json"])
+        self.assert_a_pull_writes_only("DOCS/NOTES.MD", "podium/podium.json")
 
     def test_pull_never_writes_through_a_symlink(self):
         self.push_tree({"podium/podium.json": json.dumps(DATA), "podium/stories/M1/S1.progress": "p\n"})
@@ -1258,6 +1257,71 @@ class AutoSave(SyncCase):
         self.assertEqual(self.podium(p, "sync", "on", "--remote", self.bare), f"ON {self.bare} ref {REF}\n")
         self.assertRegex(self.podium(p, "sync", "save"), r"^SAVED ")
         self.assertRegex(self.podium(p, "sync", "status"), rf"^ref {REF} ON .* last save [0-9a-f]{{7}}\ninclude .*\n$")
+
+
+class Pulled(SyncCase):
+    """A pull or a save's merge that rewrites podium.json logs what came in, so folding the log still gives the file."""
+
+    M2_STATUS = ["epics", {"id": "e"}, "milestones", {"id": "M2"}, "status"]
+
+    def pair(self):
+        a, b = self.machine("a"), self.machine("b")
+        self.as_("bob", b)
+        b.oplog.snapshot("bob", b.read())
+        return a, b
+
+    def lines(self, p):
+        return p.oplog.lines(p.me)
+
+    def assert_folds_to_the_file(self, p):
+        from podium_dashboard.oplog import fold
+        self.assertEqual(fold(self.lines(p)), p.read())
+
+    def test_pull_logs_incoming_ops_and_sha_and_folds_exactly(self):
+        a, b = self.pair()
+        self.set_status(a, "M2", "working")
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertRegex(sync.pull(b), r"^PULLED ")
+        pulled = self.lines(b)[-1]
+        self.assertEqual((pulled["type"], pulled["sha"]), ("pulled", self.remote_tip()))
+        self.assertIn({"path": self.M2_STATUS, "op": "=", "value": "working"}, pulled["ops"])
+        self.assertEqual({json.dumps(op["path"]) for op in pulled["ops"]},
+                         {json.dumps(self.M2_STATUS), json.dumps(["updatedAt"])})
+        self.assert_folds_to_the_file(b)
+
+    def test_pull_without_podium_json_change_logs_nothing(self):
+        a, b = self.pair()
+        self.append(a, "events.jsonl", json.dumps({"at": "2026-10-20T10:00:00+00:00", "type": "status"}))
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertRegex(sync.pull(b), r"^PULLED ")
+        self.assertEqual([line["type"] for line in self.lines(b)], ["snapshot"])
+
+    def test_a_save_that_merges_a_colleagues_change_logs_pulled_too(self):
+        a, b = self.pair()
+        self.set_status(a, "M1", "done")
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        theirs = self.remote_tip()
+        self.set_status(b, "M2", "working")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+        pulled = self.lines(b)[-1]
+        self.assertEqual((pulled["type"], pulled["sha"]), ("pulled", theirs))
+        self.assertIn({"path": ["epics", {"id": "e"}, "milestones", {"id": "M1"}, "status"], "op": "=", "value": "done"},
+                      pulled["ops"])
+        self.assert_folds_to_the_file(b)
+
+    def test_joining_a_run_with_no_podium_json_logs_the_join_then_what_the_pull_brought(self):
+        self.assertRegex(sync.save(self.run_in(os.path.join(self.tmp, "first"), remote=self.bare)), r"^SAVED ")
+        run = os.path.join(self.tmp, "join")
+        os.makedirs(run)
+        os.environ["PODIUM_ME"] = "bob"
+        for args in (["on", "--remote", self.bare, "--ref", REF], ["pull"]):
+            subprocess.run([sys.executable, "-m", "podium_dashboard", "--dir", run, "sync", *args], check=True,
+                           capture_output=True, env={**os.environ, "PYTHONPATH": ROOT})
+        p = Podium(run)
+        lines = self.lines(p)
+        self.assertEqual((lines[-1]["type"], lines[-1]["sha"]), ("pulled", self.remote_tip()))
+        self.assertEqual(p.read()["epics"], DATA["epics"])
+        self.assert_folds_to_the_file(p)
 
 
 if __name__ == "__main__":

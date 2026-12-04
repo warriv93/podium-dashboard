@@ -597,10 +597,11 @@ def on_disk(p, rel):
     return shared(raw) if rel == podium_json(p) else raw
 
 
-def apply(p, files, gone, joining=False):
+def apply(p, files, gone, joining=False, sha=None):
     """Write each of `files` ({path relative to the run dir: content}) that differs, with this machine's own keys kept
     in podium.json and the lines an append-only file gained meanwhile kept in it, and delete the files in `gone`;
-    never a progress file of this person's milestones. podium.json is written only when `files` has it."""
+    never a progress file of this person's milestones. podium.json is written only when `files` has it, and its
+    change is logged as `pulled` from `sha`, the remote save merged."""
     files, pj = dict(files), podium_json(p)
     if pj in files:
         files[pj] = with_machine_keys(p, files[pj], joining)
@@ -629,6 +630,8 @@ def apply(p, files, gone, joining=False):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             write_atomic(path, content)
             p.rewritten[rel] = (here, content)
+            if rel == pj:
+                p.log(podium_data(here), podium_data(content), "pulled", **({"sha": sha} if sha else {}))
 
 
 def instant(text):
@@ -907,7 +910,7 @@ def merge_into(p, g, head, remote, message, mine=None):
     commit."""
     joining = not g.rev(g.ref + "^{commit}")
     base = head and g.merge_base(head, remote)
-    apply(p, *merged(p, g, base, mine or head, remote), joining)
+    apply(p, *merged(p, g, base, mine or head, remote), joining, sha=remote)
     tree = state_tree(p, g, remote) or g.out("mktree", input="").strip()
     return g.commit(tree, [head, remote] if base else [remote], message)
 
@@ -1053,7 +1056,7 @@ def _pull(p, g, from_watcher):
         elif local and not g.ancestor(local, remote):
             head = merge_into(p, g, local, remote, "podium: merge", tree)
         else:
-            apply(p, *merged(p, g, local, tree or local, remote), not local)
+            apply(p, *merged(p, g, local, tree or local, remote), not local, sha=remote)
             head = remote
         g.update_ref(head, local)
     return f"PULLED {head[:7]}{renumbered(healed)}"
