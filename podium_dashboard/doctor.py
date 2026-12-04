@@ -8,6 +8,7 @@ from typing import Callable, Optional
 
 from podium_dashboard import fold, sync
 from podium_dashboard.files import records
+from podium_dashboard.pr import record_pr
 from podium_dashboard.renumber import Refused, dig, mentions, renumber
 from podium_dashboard.state import homed_milestones, milestone_homes, ref_of, split_ref
 
@@ -99,16 +100,25 @@ def duplicates(p):
     return found
 
 
+def recording_pr(p, m, repo, pr, state, kind):
+    def record():
+        record_pr(p, m, None if repo == "-" else repo, pr["number"], pr.get("url"), state)
+        return f"FIXED {kind} {ref_of(p.data, m)} {repo} #{pr['number']} {state}"
+    return record
+
+
 def pr_problems(p):
     states, found = pr_states(p), []
     for _, m in homed_milestones(p.data):
         for repo, pr in pr_fields(m):
             state = event_state(states, None if repo == "-" else repo, pr["number"])
             if state is None:
-                found.append(Problem("PR-NO-EVENT", f"PR-NO-EVENT {ref_of(p.data, m)} {repo} #{pr['number']}", None))
+                found.append(Problem("PR-NO-EVENT", f"PR-NO-EVENT {ref_of(p.data, m)} {repo} #{pr['number']}",
+                                     recording_pr(p, m, repo, pr, pr.get("state"), "PR-NO-EVENT")))
             elif state != pr.get("state"):
                 found.append(Problem("PR-DRIFT", f"PR-DRIFT {ref_of(p.data, m)} {repo} #{pr['number']} "
-                                                 f"field={pr.get('state')} event={state}", None))
+                                                 f"field={pr.get('state')} event={state}",
+                                     recording_pr(p, m, repo, pr, state, "PR-DRIFT")))
     return found
 
 

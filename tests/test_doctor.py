@@ -129,19 +129,13 @@ class DoctorFix(Cli):
         out = self.podium("doctor", "--fix", cwd=run, code=1).stdout.splitlines()
         self.assertEqual(out, ["LEFT DUPLICATE M4 in us1, us2: M4 has a checkout at repos/M4/"])
 
-    def test_a_missing_dependency_and_pr_drift_are_left(self):
+    def test_a_missing_dependency_is_left(self):
         data = run_data()
-        data["epics"][0]["milestones"][1].update(
-            deps=["M9"], repos={"api": {"pr": {"number": 5, "state": "merged"}}})
-        events = [{"type": "pr", "repo": "api", "number": 5, "state": "open"}]
-        run = self.run_at(os.path.join(self.tmp, "run"), data)
-        with open(os.path.join(run, "podium", "events.jsonl"), "w") as f:
-            f.writelines(json.dumps(e) + "\n" for e in events)
-        out = self.podium("doctor", "--fix", cwd=run, code=1).stdout.splitlines()
-        self.assertEqual(len(out), 2)
+        data["epics"][0]["milestones"][1]["deps"] = ["M9"]
+        out = self.fix(data, code=1)
+        self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith("LEFT MISSING M2 deps M9: "))
-        self.assertTrue(out[1].startswith("LEFT PR-DRIFT M2 api #5 field=merged event=open: "))
-        self.assertEqual(self.state(run)["epics"], data["epics"])
+        self.assertEqual(self.state(self.run)["epics"], data["epics"])
 
     def test_a_clean_run_prints_nothing_and_exits_0(self):
         self.assertEqual(self.fix(run_data()), [])
@@ -160,6 +154,33 @@ class DoctorFix(Cli):
         out = self.fix(data, code=1)
         self.assertEqual(out[:2], ["FIXED renumbered M4@us2 -> M5", "FIXED cleared active M9"])
         self.assertEqual(out[2:], ["LEFT MISSING M4@us1 deps M8: a person must decide"])
+
+
+class PrRepair(Cli):
+    def repair(self, milestone_fields, events):
+        data = run_data()
+        data["epics"][0]["milestones"][1].update(milestone_fields)
+        run = self.run_at(os.path.join(self.tmp, "run"), data)
+        with open(os.path.join(run, "podium", "events.jsonl"), "w") as f:
+            f.writelines(json.dumps(e) + "\n" for e in events)
+        out = self.podium("doctor", "--fix", cwd=run).stdout.splitlines()
+        again = self.podium("doctor", cwd=run).stdout.splitlines()
+        return out, again, self.state(run)["epics"][0]["milestones"][1]
+
+    def test_drift_takes_the_last_event_state(self):
+        out, again, m = self.repair(
+            {"pr": {"number": 4, "state": "open"}, "repos": {"api": {"pr": {"number": 5, "state": "open"}}}},
+            [{"type": "pr", "number": 4, "state": "merged"}, {"type": "pr", "repo": "api", "number": 5, "state": "closed"}])
+        self.assertEqual(out, ["FIXED PR-DRIFT M2 api #5 closed", "FIXED PR-DRIFT M2 - #4 merged"])
+        self.assertEqual((m["pr"]["state"], m["repos"]["api"]["pr"]["state"]), ("merged", "closed"))
+        self.assertEqual(again, ["OK"])
+
+    def test_field_without_event_gets_one(self):
+        out, again, m = self.repair(
+            {"pr": {"number": 4, "state": "draft"}, "repos": {"api": {"pr": {"number": 5, "state": "open"}}}}, [])
+        self.assertEqual(out, ["FIXED PR-NO-EVENT M2 api #5 open", "FIXED PR-NO-EVENT M2 - #4 draft"])
+        self.assertEqual((m["pr"]["state"], m["repos"]["api"]["pr"]["state"]), ("draft", "open"))
+        self.assertEqual(again, ["OK"])
 
 
 class DoctorFixWhileSyncing(SyncCase):
