@@ -13,6 +13,7 @@ record of its last publish in `project.artifact`.
 import base64
 import glob
 import hashlib
+import html
 import json
 import mimetypes
 import os
@@ -27,6 +28,7 @@ from podium_dashboard.sync import dicts
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "podium.html")
 SEASON = os.path.join(os.path.dirname(PAGE), "season")
 BAKED = "const BAKED_SOURCE = null;"
+PAGE_TITLE = "<title>Podium</title>"
 SERVER_ONLY = '<script src="/podium-season/season.js" defer></script>\n'
 MIB = 1024 * 1024
 BUDGET = 12 * MIB
@@ -180,12 +182,16 @@ def is_artifact_event(line):
         return False
 
 
-def template_page():
+def template_page(title):
     with open(PAGE, encoding="utf-8") as f:
         text = f.read()
     if text.count(BAKED) != 1:
         sys.exit(f"podium artifact: {PAGE} has no single `{BAKED}` to replace")
-    return text.replace(SERVER_ONLY, season_inline())
+    return text.replace(SERVER_ONLY, season_inline()).replace(PAGE_TITLE, f"<title>Podium · {html.escape(title)}</title>", 1)
+
+
+def project_title(p):
+    return (p.data.get("project") or {}).get("title") or os.path.basename(p.root)
 
 
 def season_inline():
@@ -202,7 +208,8 @@ def season_inline():
 
 def bundle(p, budget=BUDGET, skip=()):
     """(built page, config, digest) of the run as one snapshot within `budget` bytes; raises TooBig."""
-    template, data = template_page(), p.read()
+    data = p.read()
+    template = template_page(project_title(p))
     files, left_out = selected(p, data, skip)
     config = {"kind": "snapshot", "at": NOW(), "by": p.me, "files": files, "leftOut": left_out}
     built = fitted(template, config, budget, lambda rel: os.path.getmtime(os.path.join(p.root, *rel.split("/"))))
@@ -269,8 +276,7 @@ def build(p, args):
         return f"CURRENT {last.get('url')}"
     write_atomic(out, built)
     write_atomic(digest_file(out), sha)
-    title = (p.data.get("project") or {}).get("title") or os.path.basename(p.root)
-    return f"PUBLISH {out} Podium · {title} {'changed' if last.get('url') else 'new'} {len(built)} left-out={len(config['leftOut'])}"
+    return f"PUBLISH {out} Podium · {project_title(p)} {'changed' if last.get('url') else 'new'} {len(built)} left-out={len(config['leftOut'])}"
 
 
 def record(p, args):

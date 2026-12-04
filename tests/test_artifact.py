@@ -201,12 +201,23 @@ class Bundle(ArtifactCase):
         self.write("research/hostile.md", hostile)
         self.podium("build")
         page = self.built()
-        self.assertEqual(page.count("</script>"), artifact.template_page().count("</script>"))
+        self.assertEqual(page.count("</script>"), artifact.template_page("Team invites").count("</script>"))
         self.assertNotIn(" ", page)
         self.assertEqual(self.snapshot(page)["files"]["research/hostile.md"]["text"], hostile)
 
 
 class Build(ArtifactCase):
+    def test_the_built_page_is_titled_with_the_project(self):
+        self.podium("build")
+        self.assertIn("<title>Podium · Team invites</title>", self.built())
+
+    def test_a_project_title_with_markup_is_escaped_in_the_page_title(self):
+        data = run_data()
+        data["project"]["title"] = "Tags <b> & co"
+        self.write("podium/podium.json", json.dumps(data))
+        self.podium("build")
+        self.assertIn("<title>Podium · Tags &lt;b&gt; &amp; co</title>", self.built())
+
     def test_a_run_never_published_prints_publish_new_with_the_title_size_and_left_out_count(self):
         self.write("recon-note-m1.md", "done\n")
         [line] = self.podium("build")
