@@ -118,6 +118,32 @@ class LogCase(unittest.TestCase):
         self.log = oplog.OpLog(os.path.join(self.tmp, "log"))
 
 
+class Genesis(LogCase):
+    def setUp(self):
+        super().setUp()
+        self.path = os.path.join(self.tmp, "log", "ann.jsonl")
+
+    def test_first_write_starts_with_genesis_then_seq_1(self):
+        after = variant(lambda d: milestones(d)[1].update(status="done"))
+        self.log.append("ann", "set", oplog.diff(SAMPLE, after), SAMPLE)
+        genesis, first = self.log.lines("ann")
+        self.assertEqual((genesis["type"], genesis["state"], genesis["by"]), ("genesis", SAMPLE, "ann"))
+        self.assertEqual((first["type"], first["id"]), ("set", "ann:1"))
+        self.assertEqual(oplog.fold([genesis, first]), after)
+
+    def test_second_write_adds_no_genesis(self):
+        self.log.append("ann", "set", [], SAMPLE)
+        self.log.append("ann", "set", [], SAMPLE)
+        self.assertEqual([(x["type"], x["id"]) for x in self.log.lines("ann")],
+                         [("genesis", "ann:0"), ("set", "ann:1"), ("set", "ann:2")])
+
+    def test_an_empty_log_file_counts_as_missing(self):
+        os.makedirs(os.path.dirname(self.path))
+        open(self.path, "wb").close()
+        self.log.append("ann", "set", [], SAMPLE)
+        self.assertEqual([x["type"] for x in self.log.lines("ann")], ["genesis", "set"])
+
+
 class Append(LogCase):
     def setUp(self):
         super().setUp()
@@ -127,7 +153,7 @@ class Append(LogCase):
         ops = [{"path": ["a"], "op": "=", "value": 1}]
         self.log.append("ann", "set", ops, {})
         self.log.append("ann", "moved", ops, {}, milestone="M2", to="e2")
-        first, second = self.log.lines("ann")
+        _, first, second = self.log.lines("ann")
         self.assertEqual(set(first), {"v", "id", "at", "by", "type", "ops"})
         self.assertEqual((first["v"], first["id"], first["by"], first["type"], first["ops"]), (1, "ann:1", "ann", "set", ops))
         self.assertRegex(first["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
@@ -139,13 +165,13 @@ class Append(LogCase):
         with open(self.path, "a") as f:
             f.write('{"v": 1, "id": "ann:3", "ty')
         self.log.append("ann", "set", [], {})
-        self.assertEqual([x["id"] for x in self.log.lines("ann")], ["ann:1", "ann:2", "ann:3"])
+        self.assertEqual([x["id"] for x in self.log.lines("ann")], ["ann:0", "ann:1", "ann:2", "ann:3"])
 
     def test_seq_is_read_past_a_long_last_line(self):
         self.log.append("ann", "set", [], {})
         self.log.snapshot("ann", {"big": "x" * 200_000})
         self.log.append("ann", "set", [], {})
-        self.assertEqual([x["id"] for x in self.log.lines("ann")], ["ann:1", "ann:2", "ann:3"])
+        self.assertEqual([x["id"] for x in self.log.lines("ann")], ["ann:0", "ann:1", "ann:2", "ann:3"])
 
     def test_a_snapshot_line_holds_the_state(self):
         self.log.snapshot("ann", {"a": 1})

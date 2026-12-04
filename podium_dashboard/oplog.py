@@ -122,8 +122,8 @@ class OpLog:
 
     def append(self, person, type_, ops, before, **fields):
         """Append one line `{v, id: "<person>:<seq>", at, by, type, ops, …fields}`; raises LogSkipped when the log
-        can't be written."""
-        self.write(person, type_, ops=ops, **fields)
+        can't be written. A log with no lines yet starts with a `genesis` line holding `before`."""
+        self.write(person, type_, ops=ops, genesis=before, **fields)
 
     def snapshot(self, person, state):
         self.write(person, "snapshot", state=state)
@@ -135,15 +135,22 @@ class OpLog:
         except FileNotFoundError:
             return []
 
-    def write(self, person, type_, **body):
+    def write(self, person, type_, genesis=None, **body):
         try:
             os.makedirs(self.folder, exist_ok=True)
             with open(self.path(person), "ab+") as f:
                 seq, torn = self.tail(f)
-                line = {"v": VERSION, "id": f"{person}:{seq + 1}", "at": NOW(), "by": person, "type": type_, **body}
-                f.write((b"\n" if torn else b"") + json.dumps(line, ensure_ascii=False).encode() + b"\n")
+                out = b"\n" if torn else b""
+                if genesis is not None and os.fstat(f.fileno()).st_size == 0:
+                    out += self.encode(person, 0, "genesis", state=genesis)
+                f.write(out + self.encode(person, seq + 1, type_, **body))
         except OSError as e:
             raise LogSkipped(str(e)) from e
+
+    @staticmethod
+    def encode(person, seq, type_, **body):
+        line = {"v": VERSION, "id": f"{person}:{seq}", "at": NOW(), "by": person, "type": type_, **body}
+        return json.dumps(line, ensure_ascii=False).encode() + b"\n"
 
     @staticmethod
     def tail(f):
