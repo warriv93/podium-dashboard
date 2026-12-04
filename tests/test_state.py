@@ -20,7 +20,7 @@ from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from podium_dashboard import human, state  # noqa: E402
+from podium_dashboard import human, oplog, state  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -475,7 +475,7 @@ class OpLogWrites(Run):
 
     def log(self):
         with open(os.path.join(self.run_dir, "podium", "log", "ann.jsonl")) as f:
-            return [json.loads(line) for line in f]
+            return [json.loads(line) for line in f][1:]
 
     def story_path(self, sid, key):
         return ["epics", {"id": "e"}, "milestones", {"id": "M1"}, "stories", {"id": sid}, key]
@@ -486,6 +486,14 @@ class OpLogWrites(Run):
         self.assertEqual((line["type"], line["by"], line["id"]), ("set", "ann", "ann:1"))
         self.assertEqual(line["ops"], [{"path": self.story_path("S1", "status"), "op": "=", "value": "working"},
                                        {"path": ["updatedAt"], "op": "=", "value": self.state()["updatedAt"]}])
+
+    def test_the_first_write_starts_the_log_with_the_file_as_it_was(self):
+        before = self.state()
+        self.podium("set", "S1", "status=working")
+        with open(os.path.join(self.run_dir, "podium", "log", "ann.jsonl")) as f:
+            lines = [json.loads(line) for line in f]
+        self.assertEqual((lines[0]["type"], lines[0]["state"]), ("genesis", before))
+        self.assertEqual(oplog.fold(lines), self.state())
 
     def test_a_save_logs_only_its_own_change(self):
         first, second = state.Podium(self.run_dir), state.Podium(self.run_dir)

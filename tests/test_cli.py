@@ -27,7 +27,7 @@ def read_jsonl(path):
 
 
 def op_log(run_dir, me="ann"):
-    return read_jsonl(os.path.join(run_dir, "podium", "log", f"{me}.jsonl"))
+    return read_jsonl(os.path.join(run_dir, "podium", "log", f"{me}.jsonl"))[1:]
 
 
 class Cli(unittest.TestCase):
