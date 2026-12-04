@@ -37,7 +37,8 @@ def write_atomic(path, content):
 def records(data):
     """The JSON objects of a JSONL file's bytes, one per line, skipping lines that are no object."""
     found = []
-    for line in data.decode(errors="replace").splitlines():
+    for raw in data.split(b"\n"):
+        line = raw.decode(errors="replace")
         try:
             r = json.loads(line)
         except ValueError:

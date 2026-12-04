@@ -546,6 +546,13 @@ class OpLogWrites(Run):
             {"type": "claimed", "kind": "milestone", "item": "M1", "owner": "ann"}]))
         self.assertEqual(plain["type"], "set")
 
+    def test_a_change_reusing_a_key_of_the_line_is_refused_before_the_save(self):
+        p = state.Podium(self.run_dir)
+        for key in ("ops", "type", "by"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                p.change("wave-started", **{key: 1})
+        self.assertEqual(p.changes, [])
+
 
 class CheckoutPath(Run):
     def test_a_checkout_inside_the_run_dir_counts_only_under_repos_or_worktrees(self):

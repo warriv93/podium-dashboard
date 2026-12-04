@@ -21,9 +21,9 @@ def add_milestone(p, epic_id, record, prefix="M"):
             sys.exit(f"no epic {epic_id!r}")
         mid = next_id(p.data, prefix)
         epic.setdefault("milestones", []).append({"id": mid, **record})
-        p.event("added", mid, epic=epic_id)
         p.change("milestone-added", milestone=mid, epic=epic_id)
         p.save()
+        p.event("added", mid, epic=epic_id)
     return mid
 
 

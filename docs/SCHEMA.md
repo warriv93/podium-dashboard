@@ -162,15 +162,15 @@ One JSON object per line, appended in time order: `{"at": "<ISO time>", "type": 
 
 `podium set <target> ... --event TYPE key=value` appends one, filling `at`, `milestone` and `story` from the target. Core commands write `assumed`, `settled`, `owner` (`owner` is null on release), `handover` (`from`, `to`), `moved` (`to`, `pattern`), `added` (a milestone `podium add` appended), `removed` (`podium rm`), `renumbered` (`from`, `to`, `epic`, `moved`: the files moved as `[src, dst]` pairs, `reason` such as `sync` when the heal renumbered it), `decision` (`decision`, `epic`, `kind`, `question`), `decision-claimed` (`decision`, `owner`, `from` on a takeover), `decision-closed` (`decision`, `status`, `outcome`), `decision-unresolved` (`decision`, `missing`), `reviewed` (`number`, `repo`, `state`, `owner`: the server writes it when someone ticks Looked at it on a colleague's draft PR) and `asana` (`text`, the line the command printed: written on `asana link` and for each change an `asana refresh` reports). The rest are the orchestrator's vocabulary; the Podium draws a timeline from these:
 
-`planned`, `grilled`, `phase` (`phase`), `status` (`text`), `dispatched` (`backend`, `model`), `commit` (`sha`, `subject`), `merged` (`into`, `wave`), `pr` (`number`, `state`, and `repo` in a run whose orchestrator names one, as `{repo, number, state}`; without it `{number, state}`: `podium doctor` reads the last one per number, matched on `repo` when the event names one), `conflict`, `retry` (`attempt`, `reason`), `failed` (`reason`), `approval` (`tool`), `landed` (`sha`, `repo`, `subject`).
+`planned`, `grilled`, `phase` (`phase`), `status` (`text`), `dispatched` (`backend`, `model`), `commit` (`sha`, `subject`), `merged` (`into`, `wave`), `pr` (`number`, `state`, and `repo` in a run whose orchestrator names one, as `{repo, number, state}`; without it `{number, state}`: `podium doctor` reads the last one per number, matched on `milestone` and `repo` when the event names them), `conflict`, `retry` (`attempt`, `reason`), `failed` (`reason`), `approval` (`tool`), `landed` (`sha`, `repo`, `subject`).
 
 An event is major, and saves the run when sync is on, if its type is `status`, `grilled`, `failed`, `landed`, `settled`, `owner`, `moved`, `decision`, `decision-closed`, `added`, `removed` or `renumbered`, a `phase` of `spec`, `architecture` or `build`, or a `merged` with `wave: true`. An extension can replace this rule with `SYNC_MAJOR`, except for `finding`, `finding-resolved` and `reviewed`, which always save. A run also saves when a command changes which documents it uploads: the references of your own milestones, plus the epics' specs and artifacts and the quest doc (a milestone's or story's `brief`, `spec`, `archive` or `artifacts`, a milestone's `mock` path; an epic's `spec`, `mock` path or `artifacts`; the quest's `doc`), with no event needed, and the watcher saves when one of those documents changed on disk since the last save here.
 
 ## Op log (`log/<person>.jsonl`)
 
-The op log: one line per write of `podium.json` by `<person>` (`podium whoami`), appended under the run's lock right after the write, so folding the lines in file order rebuilds `podium.json`. A line that can't be written leaves `podium.json` saved and prints `LOG SKIPPED <why>` to stderr.
+The op log: one line per write of `podium.json` by `<person>` (`podium whoami`), appended under the run's lock right after the write, so folding the lines in file order rebuilds `podium.json`. `<person>` must name a file in `log/` (no `/`, `\`, or leading `.`). A line that can't be written leaves `podium.json` saved and prints `LOG SKIPPED <why>` to stderr.
 
-Each line is `{"v": 1, "id": "<person>:<seq>", "at": "<ISO time>", "by": "<person>", "type": "<type>", "ops": [...], ...}`. `seq` counts up from 1 per person: one past the last line that parses, so a line torn by a crash is skipped and its number never reused. A reader skips a line whose `v` it doesn't know.
+Each line is `{"v": 1, "id": "<person>:<seq>", "at": "<ISO time>", "by": "<person>", "type": "<type>", "ops": [...], ...}`. `seq` counts up from 1 per person: one past the last line that parses, so a line torn by a crash is skipped and the next line takes its number. A reader skips a line whose `v` it doesn't know.
 
 An op is `{"path": [...], "op": "=", "value": <JSON>}` or `{"path": [...], "op": "del"}`, applied in order. A path step is an object key, or `{"id": <id>}` for the item with that id in a list of objects whose ids are all unique: `=` replaces that item, or appends it when no item holds the id, and `del` removes it. Any other list that changed, and a list of ids whose order changed or that gained an item before its end, is set whole at its own path. An empty path sets the whole state. The ops of a line take `podium.json` from what was on disk when the write began to what it wrote, so a write another command made meanwhile is never in this one's line.
 
@@ -187,10 +187,10 @@ An op is `{"path": [...], "op": "=", "value": <JSON>}` or `{"path": [...], "op":
 | `moved` | `move` | `milestone`, `to`, `pattern` |
 | `renumbered` | `renumber`, a sync heal | `from`, `to`, `epic`, `moved` |
 | `removed` | `rm` | `milestone`, `epic` |
-| `pr` | `pr` | `milestone`, `repo`, `number`, `url`, `state` |
+| `pr` | `pr`, `doctor --fix` | `milestone`, `repo`, `number`, `url`, `state` |
 | `batch` | a write naming several changes | `changes`: each as `{"type", ...its keys}` |
 
-Folding starts from `{}`, starts over at each `genesis` and `snapshot` from its `state`, applies the `ops` of every other type in the table, and skips any other type.
+Folding starts from `{}`, starts over at each `genesis` and `snapshot` from its `state`, and applies the `ops` of every other line, whatever its type, so a type an extension names with `p.change` folds too. An op under a path the folded state lacks (a write the log missed) is skipped, and `doctor --fold` shows the difference as drift.
 
 ## Progress files
 

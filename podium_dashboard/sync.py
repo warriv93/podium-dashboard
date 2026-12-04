@@ -49,7 +49,8 @@ MAJOR_PHASES = {"spec", "architecture", "build"}
 REMOTE = "origin"
 MACHINE = ("enabled", "remote", "ref", "include", "exclude")
 LOCAL = [*MACHINE_FILES, "*.tmp", "*.remote", "*.py", "*.pyc", "*.pth", "*.so", "*.dylib", "*.pyd", "repos/**", "worktrees/**", "**/*.logs/**", "*.logs/**",
-         "**/__pycache__/**", "__pycache__/**"]
+         "**/__pycache__/**", "__pycache__/**",
+         "log/*.jsonl", "podium/log/*.jsonl"]
 IGNORABLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 APPEND_ONLY = ["events.jsonl", "*.progress"]
 PLANNING_DOCS = ["*.md", "**/*.md", "spec/**", "mock/**", "domain-stories/**"]

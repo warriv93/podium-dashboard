@@ -103,12 +103,21 @@ class Fold(unittest.TestCase):
                  line("pulled", ops=[{"path": ["b"], "op": "=", "value": 2}])]
         self.assertEqual(oplog.fold(lines), {"s": 1, "b": 2})
 
-    def test_ignores_an_unknown_type_and_a_later_version(self):
+    def test_applies_an_extension_named_line_and_skips_a_later_version(self):
         lines = [line("set", ops=[{"path": ["a"], "op": "=", "value": 1}]),
-                 line("someday", ops=[{"path": ["a"], "op": "=", "value": 2}]),
+                 line("wave-started", ops=[{"path": ["a"], "op": "=", "value": 2}]),
                  line("set", v=2, ops=[{"path": ["a"], "op": "=", "value": 3}]),
                  line("snapshot", v=2, state={})]
-        self.assertEqual(oplog.fold(lines), {"a": 1})
+        self.assertEqual(oplog.fold(lines), {"a": 2})
+
+    def test_an_op_under_a_path_the_state_lacks_is_skipped(self):
+        lines = [line("genesis", state={"epics": [{"id": "e", "milestones": []}]}),
+                 line("set", ops=[{"path": ["epics", {"id": "e"}, "milestones", {"id": "M9"}, "status"], "op": "=",
+                                   "value": "done"},
+                                  {"path": ["gone", "x"], "op": "=", "value": 1},
+                                  {"path": ["never"], "op": "del"},
+                                  {"path": ["b"], "op": "=", "value": 2}])]
+        self.assertEqual(oplog.fold(lines), {"epics": [{"id": "e", "milestones": []}], "b": 2})
 
 
 class LogCase(unittest.TestCase):
@@ -177,6 +186,20 @@ class Append(LogCase):
         self.log.snapshot("ann", {"a": 1})
         (snap,) = self.log.lines("ann")
         self.assertEqual((snap["type"], snap["state"], snap["id"]), ("snapshot", {"a": 1}, "ann:1"))
+
+    def test_a_line_separator_in_a_value_keeps_its_line_whole(self):
+        self.log.append("ann", "set", [{"path": ["note"], "op": "=", "value": "a\u2028b\u0085c"}], {})
+        self.assertEqual(self.log.lines("ann")[-1]["ops"][0]["value"], "a\u2028b\u0085c")
+
+    def test_a_value_json_cannot_hold_raises_log_skipped(self):
+        with self.assertRaises(oplog.LogSkipped):
+            self.log.append("ann", "set", [], {}, at_=object())
+
+    def test_a_person_naming_a_path_raises_log_skipped(self):
+        for person in ("../ann", "a/b", "/tmp/ann", ".hidden", ""):
+            with self.subTest(person=person), self.assertRaises(oplog.LogSkipped):
+                self.log.append(person, "set", [], {})
+        self.assertEqual(os.listdir(self.tmp), [])
 
     def test_no_log_has_no_lines(self):
         self.assertEqual(self.log.lines("bob"), [])

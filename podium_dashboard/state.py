@@ -24,7 +24,7 @@ from podium_dashboard.files import NOW, write_atomic
 from podium_dashboard.human import (DAYS, HOURS, HUMAN_FILE, availability, day_set, human_hours,  # noqa: F401
                                     human_line, human_state, in_hours, local, me, next_change, write_human)
 from podium_dashboard.merge import DuplicateIds, rebase
-from podium_dashboard.oplog import LogSkipped, OpLog, diff
+from podium_dashboard.oplog import ENVELOPE, LogSkipped, OpLog, diff
 
 STAGES = ("STARTED", "RED", "GREEN", "REFACTOR", "FIX", "NOTE", "CONTRACT", "COMMITTED", "FAILED")
 ACT_ON = {"confirm", "reverse", "asana", "asana-done", "asana-complete"}
@@ -148,7 +148,11 @@ class Podium:
             self.base = copy.deepcopy(self.data)
 
     def change(self, type_, **fields):
-        """Name what the next save means beyond its field changes, as `type_` with `fields`: its op log line says so."""
+        """Name what the next save means beyond its field changes, as `type_` with `fields`: its op log line says so.
+        A field may not reuse a key of the line itself."""
+        taken = set(fields) & ENVELOPE
+        if taken:
+            raise ValueError(f"change {type_!r}: {', '.join(sorted(taken))} name keys of the log line")
         self.changes.append({"type": type_, **fields})
 
     def log(self, before, after, type_=None, **fields):

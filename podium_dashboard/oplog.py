@@ -12,8 +12,7 @@ from podium_dashboard.files import NOW, records
 
 VERSION = 1
 RESETS = {"genesis", "snapshot"}
-APPLIED = {"set", "pulled", "claimed", "released", "given", "milestone-added", "moved", "renumbered", "removed", "pr",
-           "batch"}
+ENVELOPE = {"v", "id", "at", "by", "type", "ops"}
 TAIL = 64 * 1024
 
 
@@ -73,19 +72,35 @@ def at(container, step):
     return step
 
 
+def holder_of(state, steps):
+    """The container `steps` lead to in `state`, else None when one of them names nothing there."""
+    holder = state
+    for step in steps:
+        if not isinstance(holder, (dict, list)) or isinstance(holder, list) is not isinstance(step, dict):
+            return None
+        key = at(holder, step)
+        if key is None or (isinstance(holder, dict) and key not in holder):
+            return None
+        holder = holder[key]
+    return holder if isinstance(holder, (dict, list)) else None
+
+
 def patch(state, ops):
-    """`state` with `ops` applied in order; it changes `state` in place and returns it."""
+    """`state` with `ops` applied in order; it changes `state` in place and returns it. An op under a path `state`
+    lacks is skipped, so a log that missed a write still folds and the difference shows as drift."""
     for op in ops:
         if not op["path"]:
             state = copy.deepcopy(op["value"])
             continue
         *steps, last = op["path"]
-        holder = state
-        for step in steps:
-            holder = holder[at(holder, step)]
+        holder = holder_of(state, steps)
+        if holder is None or isinstance(holder, list) is not isinstance(last, dict):
+            continue
         key = at(holder, last)
         if op["op"] == "del":
-            if key is not None:
+            if isinstance(holder, dict):
+                holder.pop(key, None)
+            elif key is not None:
                 del holder[key]
         elif key is None:
             holder.append(copy.deepcopy(op["value"]))
@@ -95,15 +110,15 @@ def patch(state, ops):
 
 
 def fold(lines):
-    """The state a log's lines, in file order, build: from {}, reset by genesis and snapshot, every other known line's
-    ops applied. A line of an unknown type, or of a later version, is skipped."""
+    """The state a log's lines, in file order, build: from {}, reset by genesis and snapshot, every other line's ops
+    applied, whatever its type names. A line of a later version is skipped."""
     state = {}
     for line in lines:
         if line.get("v") != VERSION:
             continue
         if line.get("type") in RESETS:
             state = copy.deepcopy(line.get("state", {}))
-        elif line.get("type") in APPLIED:
+        else:
             state = patch(state, line.get("ops", []))
     return state
 
@@ -118,6 +133,8 @@ class OpLog:
         self.folder = folder
 
     def path(self, person):
+        if not person or person.startswith(".") or any(sep and sep in person for sep in ("/", "\\", os.sep, os.altsep)):
+            raise LogSkipped(f"{person!r} names no file in {self.folder}")
         return os.path.join(self.folder, f"{person}.jsonl")
 
     def append(self, person, type_, ops, before, **fields):
@@ -132,19 +149,20 @@ class OpLog:
         try:
             with open(self.path(person), "rb") as f:
                 return records(f.read())
-        except FileNotFoundError:
+        except (FileNotFoundError, LogSkipped):
             return []
 
     def write(self, person, type_, genesis=None, **body):
+        path = self.path(person)
         try:
             os.makedirs(self.folder, exist_ok=True)
-            with open(self.path(person), "ab+") as f:
+            with open(path, "ab+") as f:
                 seq, torn = self.tail(f)
                 out = b"\n" if torn else b""
                 if genesis is not None and os.fstat(f.fileno()).st_size == 0:
                     out += self.encode(person, 0, "genesis", state=genesis)
                 f.write(out + self.encode(person, seq + 1, type_, **body))
-        except OSError as e:
+        except (OSError, TypeError, ValueError) as e:
             raise LogSkipped(str(e)) from e
 
     @staticmethod
