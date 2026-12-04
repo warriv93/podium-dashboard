@@ -7,6 +7,7 @@ import types
 import unittest
 
 from podium_dashboard import fold, oplog
+from tests.test_cli import Cli, op_log, read_jsonl
 from tests.test_oplog import LogCase
 
 DOMAIN_TYPES = ["claimed", "released", "given", "milestone-added", "moved", "renumbered", "removed", "pr"]
@@ -89,6 +90,29 @@ class Check(LogCase):
         self.assertEqual((report.events, report.drift), (2001, []))
         self.assertLess(report.ms, 200)
         self.assertLess(elapsed, 200)
+
+
+class Heal(Cli):
+    def test_one_snapshot_heals_all_drift(self):
+        self.env["PODIUM_ME"] = "ann"
+        run = self.run_at(os.path.join(self.tmp, "run"), {
+            "project": {"title": "T"}, "active": {"epic": "e", "milestone": "M1"},
+            "epics": [{"id": "e", "milestones": [{"id": "M1", "status": "todo", "stories": []}]}]})
+        self.podium("--dir", run, "claim", "M1")
+        data = self.state(run)
+        data.update(a=1, b=2, c=3)
+        self.run_at(run, data)
+        lines_before = len(read_jsonl(os.path.join(run, "podium", "log", "ann.jsonl")))
+
+        drifted = self.podium("--dir", run, "doctor", "--fold", code=1).stdout.splitlines()
+        healed = self.podium("--dir", run, "doctor", "--fold", "--fix").stdout.splitlines()
+        lines = read_jsonl(os.path.join(run, "podium", "log", "ann.jsonl"))
+        after = self.podium("--dir", run, "doctor", "--fold").stdout
+
+        self.assertEqual(drifted, ["FOLD-DRIFT a", "FOLD-DRIFT b", "FOLD-DRIFT c"])
+        self.assertEqual(healed, ["FIXED fold snapshot"])
+        self.assertEqual([line["type"] for line in lines[lines_before:]], ["snapshot"])
+        self.assertTrue(after.startswith("FOLD OK"), after)
 
 
 if __name__ == "__main__":

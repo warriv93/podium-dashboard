@@ -29,4 +29,5 @@ def check(p):
 
 def heal(p):
     """Append a snapshot of podium.json to this person's log, so it folds to the file again; returns the FIXED line."""
-    raise NotImplementedError
+    p.oplog.snapshot(p.me, p.read())
+    return "FIXED fold snapshot"
