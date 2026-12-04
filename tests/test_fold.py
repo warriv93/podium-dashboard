@@ -1,0 +1,98 @@
+"""Tests for the fold check: whether folding this person's op log rebuilds podium.json."""
+import copy
+import json
+import os
+import shutil
+import tempfile
+import time
+import types
+import unittest
+
+from podium_dashboard import fold, oplog
+
+DOMAIN_TYPES = ["claimed", "released", "given", "milestone-added", "moved", "renumbered", "removed", "pr"]
+
+
+def set_to(path, value):
+    return {"path": path, "op": "=", "value": value}
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.log = oplog.OpLog(os.path.join(self.tmp, "log"))
+        self.on_disk = {}
+        self.p = types.SimpleNamespace(oplog=self.log, me="ann", read=lambda: copy.deepcopy(self.on_disk))
+
+    def save(self, type_, after, **fields):
+        self.log.append("ann", type_, oplog.diff(self.on_disk, after), self.on_disk, **fields)
+        self.on_disk = after
+
+    def test_every_line_type_folds_ok(self):
+        self.log.write("ann", "genesis", state={"project": {"title": "T"}, "epics": []})
+        self.on_disk = {"project": {"title": "T"}, "epics": []}
+        self.save("set", {**self.on_disk, "active": {"epic": "e"}})
+        for n, type_ in enumerate(DOMAIN_TYPES):
+            self.save(type_, {**self.on_disk, type_: n})
+        self.save("batch", {**self.on_disk, "batched": True})
+        self.save("pulled", {**self.on_disk, "epics": [{"id": "e", "milestones": [{"id": "M1"}]}]})
+        self.log.snapshot("ann", self.on_disk)
+        self.save("set", {**self.on_disk, "after": "snapshot"})
+
+        report = fold.check(self.p)
+
+        self.assertEqual((report.events, report.drift), (len(self.log.lines("ann")), []))
+        self.assertEqual(report.events, 2 + len(DOMAIN_TYPES) + 4)
+
+    def test_hand_edit_reports_fold_drift(self):
+        self.log.write("ann", "genesis", state={"epics": [{"id": "e", "milestones": [{"id": "M1", "status": "todo"}]}]})
+        self.on_disk = {"epics": [{"id": "e", "milestones": [{"id": "M1", "status": "done"}]}], "extra": 1}
+
+        report = fold.check(self.p)
+
+        self.assertEqual(report.drift, [["epics", {"id": "e"}, "milestones", {"id": "M1"}, "status"], ["extra"]])
+
+    def test_no_log_folds_no_events_and_has_no_drift(self):
+        self.on_disk = {"project": {"title": "T"}}
+
+        report = fold.check(self.p)
+
+        self.assertEqual((report.events, report.drift), (0, None))
+
+    def test_more_than_twenty_differing_paths_list_the_first_twenty(self):
+        self.log.write("ann", "genesis", state={})
+        self.on_disk = {f"k{n:02}": n for n in range(25)}
+
+        self.assertEqual(fold.check(self.p).drift, [[f"k{n:02}"] for n in range(20)])
+
+    def test_large_log_folds_under_200ms(self):
+        milestones = [{"id": f"M{m}", "status": "todo", "note": "x" * 2000,
+                       "stories": [{"id": f"S{s}", "status": "todo", "deps": [], "goal": "y" * 800}
+                                   for s in range(20)]}
+                      for m in range(50)]
+        genesis = {"project": {"title": "T"}, "epics": [{"id": "e", "milestones": milestones}]}
+        self.on_disk = copy.deepcopy(genesis)
+        lines = [{"v": 1, "id": "ann:1", "at": "t", "by": "ann", "type": "genesis", "state": genesis}]
+        for n in range(2000):
+            m, s = n % 50, n % 20
+            path = ["epics", {"id": "e"}, "milestones", {"id": f"M{m}"}, "stories", {"id": f"S{s}"}, "status"]
+            lines.append({"v": 1, "id": f"ann:{n + 2}", "at": "t", "by": "ann", "type": "set",
+                          "ops": [set_to(path, f"s{n}")]})
+            self.on_disk["epics"][0]["milestones"][m]["stories"][s]["status"] = f"s{n}"
+        os.makedirs(self.log.folder)
+        with open(self.log.path("ann"), "w") as f:
+            f.writelines(json.dumps(line) + "\n" for line in lines)
+        self.assertGreater(len(json.dumps(genesis)), 900 * 1024)
+
+        started = time.perf_counter()
+        report = fold.check(self.p)
+        elapsed = (time.perf_counter() - started) * 1000
+
+        self.assertEqual((report.events, report.drift), (2001, []))
+        self.assertLess(report.ms, 200)
+        self.assertLess(elapsed, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
