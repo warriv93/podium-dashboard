@@ -6,17 +6,20 @@ from podium_dashboard.commands import require_owner, saved
 from podium_dashboard.state import ref_of
 
 STATES = ("draft", "open", "merged", "closed")
-USAGE = "pr <milestone>[@<epic>] [<repo>] <number|url> <state>"
-PULL_URL = re.compile(r"https?://\S+/pull/(\d+)(?:[/?#]\S*)?")
+USAGE = "pr <milestone>[@<epic>] [<repo>] <number|url> <state> [--force]"
+PULL_URL = re.compile(r"https?://[^\s/@?#]+(?:/[^\s/?#]+)*/pull/(\d+)(?:[/?#]\S*)?")
 
 
 def record_pr(p, m, repo, number, url, state):
     """Set milestone `m`'s PR, or its repo's when `repo` is given, append the matching `pr` event and name the change;
     the caller saves."""
     holder = m.setdefault("repos", {}).setdefault(repo, {}) if repo else m
-    holder["pr"] = {**(holder.get("pr") or {}), "number": number, **({"url": url} if url else {}), "state": state}
-    named = {"repo": repo} if repo else {}
-    p.event("pr", m["id"], number=number, state=state, **({"url": url} if url else {}), **named)
+    kept = holder.get("pr") or {}
+    if kept.get("number") != number:
+        kept = {k: v for k, v in kept.items() if k != "url"}
+    holder["pr"] = {**kept, "number": number, **({"url": url} if url else {}), "state": state}
+    named = {**({"repo": repo} if repo else {}), **({"url": url} if url else {})}
+    p.event("pr", m["id"], number=number, state=state, **named)
     p.change("pr", milestone=m["id"], number=number, state=state, **named)
 
 
@@ -34,7 +37,8 @@ def usage_error(why):
 
 
 def cmd_pr(p, args):
-    """pr <milestone>[@<epic>] [<repo>] <number|url> <state>"""
+    """pr <milestone>[@<epic>] [<repo>] <number|url> <state> [--force]"""
+    force, args = "--force" in args, [a for a in args if a != "--force"]
     if len(args) not in (3, 4):
         usage_error("expected a milestone, an optional repo, a PR number or URL and a state")
     ref, repo, value, state = args[0], (args[1] if len(args) == 4 else None), args[-2], args[-1]
@@ -43,8 +47,8 @@ def cmd_pr(p, args):
     parsed = parse_pr(value)
     if parsed is None:
         usage_error(f"{value!r} is neither a PR number nor a .../pull/<n> URL")
+    require_owner(p, ref, force)
     m = p.milestone(ref)
-    require_owner(p, ref)
     record_pr(p, m, repo, *parsed, state)
     saved(p, f"{m['id']} PR #{parsed[0]} {state}")
     print(f"PR {ref_of(p.data, m)}{f' {repo}' if repo else ''} #{parsed[0]} {state}")

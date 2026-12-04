@@ -46,7 +46,7 @@ To start your own run, `podium init --name my-tool --command /my-tool --extensio
 | `status [--all] [--milestone ID]` | compact view of the run |
 | `get <target>` | a project, epic, milestone or story as JSON |
 | `set <target> key=value ... [--event TYPE ...]` | change fields, append an event; `batch` does several in one write |
-| `pr <milestone> [<repo>] <number\|url> <state>` | record a milestone's PR and its `pr` event in one write |
+| `pr <milestone> [<repo>] <number\|url> <state> [--force]` | record a milestone's PR and its `pr` event in one write |
 | `doctor [--fold] [--fix]` | what is broken in the run, and `--fix` heals what needs no person; `--fold` checks your op log, `podium/log/<you>.jsonl`, rebuilds `podium.json` |
 | `ready [--milestone ID]` | ids of the stories whose dependencies are done |
 | `next-id [--prefix M]` | the next milestone id no epic holds, research `R<n>` ids included; a `set` that would hold one id twice is refused |

@@ -1,9 +1,12 @@
 """Tests for `podium pr`: a milestone's PR field and its `pr` event, in one write."""
 import json
 import os
+import subprocess
+import sys
 import unittest
 
 from tests.test_cli import Cli
+from tests.test_sync import ROOT, SyncCase
 
 URL = "https://github.com/o/core/pull/12"
 
@@ -87,12 +90,49 @@ class Record(Cli):
         self.pr("M3", "https://github.com/o/core/issues/12", "open", code=2)
         self.pr("M3", "open", code=2)
 
+    def test_a_bare_new_number_drops_the_old_url(self):
+        self.at({"id": "M3", "stories": [], "pr": {"number": 12, "url": URL, "state": "closed"}})
+        self.pr("M3", "13", "open")
+        self.assertEqual(self.milestone()["pr"], {"number": 13, "state": "open"})
+
+    def test_the_log_line_names_the_url(self):
+        self.at({"id": "M3", "stories": []})
+        self.pr("M3", URL, "open")
+        last = self.lines(os.path.join("log", "simon.jsonl"))[-1]
+        self.assertEqual((last["type"], last["number"], last["url"]), ("pr", 12, URL))
+
+    def test_an_issue_url_with_pull_in_its_query_is_a_usage_error(self):
+        self.at({"id": "M3", "stories": []})
+        for value in ("https://github.com/o/core/issues/3?x=/pull/4", "https://github.com@evil.example/o/r/pull/1"):
+            with self.subTest(value=value):
+                self.pr("M3", value, "open", code=2)
+
+    def test_force_records_on_someone_elses_milestone(self):
+        self.at({"id": "M3", "owner": "moa", "stories": []})
+        self.pr("M3", "12", "open", "--force")
+        self.assertEqual(self.milestone()["pr"]["number"], 12)
+
     def test_someone_elses_milestone_is_refused(self):
         self.at({"id": "M3", "owner": "moa", "stories": []})
         r = self.pr("M3", "12", "open", code=1)
         self.assertIn("M3 is owned by moa", r.stderr)
         self.assertNotIn("pr", self.milestone())
         self.assertEqual(self.lines("events.jsonl"), [])
+
+
+class RecordWhileSyncing(SyncCase):
+    def test_claiming_through_a_pull_keeps_the_pr_on_the_fresh_milestone(self):
+        a, b = self.machine("a"), self.machine("b")
+        env = {**os.environ, "PYTHONPATH": ROOT}
+        subprocess.run([sys.executable, "-m", "podium_dashboard", "--dir", b.root, "claim", "M1"], check=True,
+                       capture_output=True, env={**env, "PODIUM_ME": "b"})
+        subprocess.run([sys.executable, "-m", "podium_dashboard", "--dir", b.root, "release", "M1"], check=True,
+                       capture_output=True, env={**env, "PODIUM_ME": "b"})
+        r = subprocess.run([sys.executable, "-m", "podium_dashboard", "--dir", a.root, "pr", "M1", "12", "open"],
+                           capture_output=True, text=True, env={**env, "PODIUM_ME": "a"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a.refresh()
+        self.assertEqual((a.milestone("M1")["owner"], a.milestone("M1")["pr"]["number"]), ("a", 12))
 
 
 if __name__ == "__main__":
