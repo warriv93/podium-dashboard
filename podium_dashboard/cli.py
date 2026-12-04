@@ -63,13 +63,16 @@ COMMANDS
         reference naming no milestone), PR-DRIFT, PR-NO-EVENT and UNKNOWN-KEY,
         then exit 1; a clean run prints `OK`. --fix heals what is safe and
         prints only `FIXED <what>` per fix and `LEFT <finding>: <why>` per one a
-        person must settle; nothing on a clean run.
+        person must settle; nothing on a clean run. A PR finding is fixed from
+        its last `pr` event (or the field, when no event names it) on your own
+        or an unowned milestone; fixes are saved, and pushed when sync is on.
         --fold checks only that folding your op log (podium/log/<you>.jsonl)
         rebuilds podium.json: `FOLD OK <n> events <ms> ms`, else one
         `FOLD-DRIFT <path>` per differing path, or `FOLD-NO-LOG` before your
         first save, and exit 1. --fold --fix appends one snapshot to your log
-        and prints `FIXED fold snapshot`.
-    pr <milestone>[@<epic>] [<repo>] <number|url> <state>
+        and prints `FIXED fold snapshot` when it drifted, else the same line
+        as --fold.
+    pr <milestone>[@<epic>] [<repo>] <number|url> <state> [--force]
         Record the milestone's PR (the repo's, when given) as {number, url,
         state} and its `pr` event in one write; state is draft, open, merged or
         closed, and a .../pull/<n> URL gives the number. Prints

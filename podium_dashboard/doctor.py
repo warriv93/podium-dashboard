@@ -1,5 +1,4 @@
 """Report what is broken in a run, and with --fix heal what is safe to heal without a person."""
-import functools
 import os
 import re
 import sys
@@ -8,7 +7,7 @@ from typing import Callable, Optional
 
 from podium_dashboard import fold, sync
 from podium_dashboard.files import records
-from podium_dashboard.pr import record_pr
+from podium_dashboard.pr import STATES, record_pr
 from podium_dashboard.renumber import Refused, dig, mentions, renumber
 from podium_dashboard.state import homed_milestones, milestone_homes, ref_of, split_ref
 
@@ -24,7 +23,7 @@ class Problem:
 
 
 def pr_states(p):
-    """{(repo or None, number): the state of the last `pr` event naming them}."""
+    """{(milestone or None, repo or None, number): the state of the last `pr` event naming them}."""
     states = {}
     try:
         with open(os.path.join(p.dir, "events.jsonl"), "rb") as f:
@@ -33,12 +32,14 @@ def pr_states(p):
         return states
     for event in events:
         if event.get("type") == "pr" and "number" in event and "state" in event:
-            states[(event.get("repo"), event["number"])] = event["state"]
+            states[(event.get("milestone"), event.get("repo"), event["number"])] = event["state"]
     return states
 
 
-def event_state(states, repo, number):
-    return states.get((repo, number), states.get((None, number)))
+def event_state(states, milestone, repo, number):
+    """The state of the last `pr` event for this PR, one naming the milestone before one naming none."""
+    keys = [(mid, r, number) for mid in (milestone, None) for r in (repo, None)]
+    return next((states[k] for k in keys if k in states), None)
 
 
 def pr_fields(m):
@@ -100,25 +101,32 @@ def duplicates(p):
     return found
 
 
-def recording_pr(p, m, repo, pr, state, kind):
+def pr_repair(p, kind, line, m, repo, pr, state):
+    """The Problem whose fix records `state` as milestone `m`'s PR through `record_pr`; left to a person when the
+    milestone is a colleague's or there is no state to record."""
+    owner = m.get("owner")
+    if owner and owner != p.me:
+        return Problem(kind, line, None, f"{m['id']} is owned by {owner}")
+    if state not in STATES:
+        return Problem(kind, line, None, "the PR field names no state")
+
     def record():
         record_pr(p, m, None if repo == "-" else repo, pr["number"], pr.get("url"), state)
         return f"FIXED {kind} {ref_of(p.data, m)} {repo} #{pr['number']} {state}"
-    return record
+    return Problem(kind, line, record)
 
 
 def pr_problems(p):
     states, found = pr_states(p), []
     for _, m in homed_milestones(p.data):
         for repo, pr in pr_fields(m):
-            state = event_state(states, None if repo == "-" else repo, pr["number"])
+            state = event_state(states, m["id"], None if repo == "-" else repo, pr["number"])
             if state is None:
-                found.append(Problem("PR-NO-EVENT", f"PR-NO-EVENT {ref_of(p.data, m)} {repo} #{pr['number']}",
-                                     recording_pr(p, m, repo, pr, pr.get("state"), "PR-NO-EVENT")))
+                found.append(pr_repair(p, "PR-NO-EVENT", f"PR-NO-EVENT {ref_of(p.data, m)} {repo} #{pr['number']}",
+                                       m, repo, pr, pr.get("state")))
             elif state != pr.get("state"):
-                found.append(Problem("PR-DRIFT", f"PR-DRIFT {ref_of(p.data, m)} {repo} #{pr['number']} "
-                                                 f"field={pr.get('state')} event={state}",
-                                     recording_pr(p, m, repo, pr, state, "PR-DRIFT")))
+                found.append(pr_repair(p, "PR-DRIFT", f"PR-DRIFT {ref_of(p.data, m)} {repo} #{pr['number']} "
+                                                      f"field={pr.get('state')} event={state}", m, repo, pr, state))
     return found
 
 
@@ -143,13 +151,17 @@ def path_text(path):
     return text
 
 
-def fold_problems(p, report):
-    """One FOLD-DRIFT Problem per path where the fold of this person's log and podium.json differ, all healed by one
-    snapshot; FOLD-NO-LOG before this person's first save."""
+def fold_lines(p, fix):
+    """FOLD OK, one FOLD-DRIFT line per differing path or, with `fix`, the one snapshot that heals them all, and
+    FOLD-NO-LOG before this person's first save."""
+    report = fold.check(p)
     if report.drift is None:
-        return [Problem("FOLD-NO-LOG", "FOLD-NO-LOG", None, "your next save starts the log")]
-    snapshot = functools.cache(lambda: fold.heal(p))
-    return [Problem("FOLD-DRIFT", f"FOLD-DRIFT {path_text(path)}", snapshot) for path in report.drift]
+        return ["LEFT FOLD-NO-LOG: your next save starts the log" if fix else "FOLD-NO-LOG"]
+    if not report.drift:
+        return [f"FOLD OK {report.events} events {report.ms} ms"]
+    if fix:
+        return [fold.heal(p)]
+    return [f"FOLD-DRIFT {path_text(path)}" for path in report.drift]
 
 
 def healed(problem):
@@ -167,20 +179,22 @@ def cmd_doctor(p, args):
     if args not in ([], ["--fix"], ["--fold"], ["--fold", "--fix"]):
         sys.exit("doctor [--fold] [--fix]")
     if "--fold" in args:
-        report = fold.check(p)
-        found, clean = fold_problems(p, report), f"FOLD OK {report.events} events {report.ms} ms"
-    else:
-        found, clean = problems(p), "OK"
+        lines = fold_lines(p, "--fix" in args)
+        print("\n".join(lines))
+        sys.exit(0 if lines[0].startswith(("FOLD OK", "FIXED")) else 1)
+    found = problems(p)
     if "--fix" in args:
-        lines = list(dict.fromkeys(healed(problem) for problem in found))
+        lines = [healed(problem) for problem in found]
         if lines:
             print("\n".join(lines))
-        if "--fold" not in args and any(line.startswith("FIXED") for line in lines):
+        fixed = [line for line in lines if line.startswith("FIXED")]
+        if fixed:
             p.save()
-            sync.autosave(p)
+            if sync.enabled(p):
+                print(sync.save(p, "doctor: " + "; ".join(line[len("FIXED "):] for line in fixed)))
         sys.exit(1 if any(line.startswith("LEFT") for line in lines) else 0)
     for problem in found:
         print(problem.line)
     if not found:
-        print(clean)
+        print("OK")
     sys.exit(1 if found else 0)

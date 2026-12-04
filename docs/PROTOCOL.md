@@ -79,7 +79,7 @@ Every write of `podium.json` appends a line to `podium/log/<you>.jsonl` (format 
 LOG SKIPPED <why>
 ```
 
-`podium pr <milestone>[@<epic>] [<repo>] <number|url> <state>` records a milestone's PR (its repo's when a repo is given) as `{number, url, state}` and its `pr` event in one write, `state` one of `draft`, `open`, `merged`, `closed`; a `.../pull/<n>` URL gives the number. It is refused, as other milestone verbs are, for a ref naming no milestone or several, and for a milestone someone else owns. It prints:
+`podium pr <milestone>[@<epic>] [<repo>] <number|url> <state> [--force]` records a milestone's PR (its repo's when a repo is given) as `{number, url, state}` and its `pr` event in one write, `state` one of `draft`, `open`, `merged`, `closed`; a `.../pull/<n>` URL gives the number. It is refused, as other milestone verbs are, for a ref naming no milestone or several, and for a milestone someone else owns unless `--force`. A bare number that differs from the PR recorded drops its old URL. It prints:
 
 ```
 PR <ref> [<repo>] #<n> <state>
@@ -93,7 +93,7 @@ FOLD-DRIFT <path>                 one per path where the fold and podium.json di
 FOLD-NO-LOG                       no log yet: your next save starts it
 ```
 
-`podium doctor --fold --fix` appends one `snapshot` line however many paths drifted and prints `FIXED fold snapshot` once, or `LEFT FOLD-NO-LOG: <why>`. It writes only the log.
+`podium doctor --fold --fix` appends one `snapshot` line however many paths drifted and prints `FIXED fold snapshot` once, or `LEFT FOLD-NO-LOG: <why>`, `LEFT fold snapshot: LOG SKIPPED <why>`, or `FOLD OK …` when nothing drifted. It writes only the log.
 
 ## HTTP API
 

@@ -1,4 +1,5 @@
 """Tests for the fold check: whether folding this person's op log rebuilds podium.json."""
+import contextlib
 import copy
 import json
 import os
@@ -21,7 +22,8 @@ class Check(LogCase):
     def setUp(self):
         super().setUp()
         self.on_disk = {}
-        self.p = types.SimpleNamespace(oplog=self.log, me="ann", read=lambda: copy.deepcopy(self.on_disk))
+        self.p = types.SimpleNamespace(oplog=self.log, me="ann", read=lambda: copy.deepcopy(self.on_disk),
+                                       locked=contextlib.nullcontext)
 
     def save(self, type_, after, **fields):
         self.log.append("ann", type_, oplog.diff(self.on_disk, after), self.on_disk, **fields)
@@ -113,6 +115,31 @@ class Heal(Cli):
         self.assertEqual(healed, ["FIXED fold snapshot"])
         self.assertEqual([line["type"] for line in lines[lines_before:]], ["snapshot"])
         self.assertTrue(after.startswith("FOLD OK"), after)
+
+    def test_a_write_the_log_missed_shows_as_drift_and_heals(self):
+        self.env["PODIUM_ME"] = "ann"
+        run = self.run_at(os.path.join(self.tmp, "run"), {
+            "project": {"title": "T"},
+            "epics": [{"id": "e", "milestones": [{"id": "M1", "status": "todo", "stories": []}]}]})
+        self.podium("--dir", run, "set", "milestone:M1", "phase=spec")
+        data = self.state(run)
+        data["epics"][0]["milestones"].append({"id": "M9", "status": "todo", "stories": []})
+        self.run_at(run, data)
+        self.podium("--dir", run, "set", "milestone:M9", "phase=spec")
+
+        drifted = self.podium("--dir", run, "doctor", "--fold", code=1).stdout.splitlines()
+        self.podium("--dir", run, "doctor", "--fold", "--fix")
+        after = self.podium("--dir", run, "doctor", "--fold").stdout
+
+        self.assertIn("FOLD-DRIFT epics[e].milestones[M9]", drifted)
+        self.assertTrue(after.startswith("FOLD OK"), after)
+
+    def test_a_log_it_cannot_write_is_left(self):
+        p = types.SimpleNamespace(oplog=oplog.OpLog(os.path.join(self.tmp, "file")), me="ann", read=dict,
+                                  locked=contextlib.nullcontext)
+        with open(os.path.join(self.tmp, "file"), "w"):
+            pass
+        self.assertTrue(fold.heal(p).startswith("LEFT fold snapshot: LOG SKIPPED "))
 
 
 if __name__ == "__main__":
