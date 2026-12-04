@@ -64,7 +64,8 @@ COMMANDS
         then exit 1; a clean run prints `OK`. --fix heals what is safe and
         prints only `FIXED <what>` per fix and `LEFT <finding>: <why>` per one a
         person must settle; nothing on a clean run. A PR finding is fixed from
-        its last `pr` event (or the field, when no event names it) on your own
+        its last `pr` event (or the field, when no event names it or the field
+        is merged or closed and the event isn't) on your own
         or an unowned milestone; fixes are saved, and pushed when sync is on.
         --fold checks only that folding your op log (podium/log/<you>.jsonl)
         rebuilds podium.json: `FOLD OK <n> events <ms> ms`, else one

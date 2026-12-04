@@ -177,13 +177,16 @@ class PrRepair(Cli):
         again = self.podium("doctor", cwd=run, code=code).stdout.splitlines()
         return out, again, self.state(run)["epics"][0]["milestones"][1]
 
-    def test_drift_takes_the_last_event_state(self):
-        out, again, m = self.repair(
-            {"pr": {"number": 4, "state": "open"}, "repos": {"api": {"pr": {"number": 5, "state": "open"}}}},
-            [{"type": "pr", "number": 4, "state": "merged"}, {"type": "pr", "repo": "api", "number": 5, "state": "closed"}])
-        self.assertEqual(out, ["FIXED PR-DRIFT M2 api #5 closed", "FIXED PR-DRIFT M2 - #4 merged"])
-        self.assertEqual((m["pr"]["state"], m["repos"]["api"]["pr"]["state"]), ("merged", "closed"))
-        self.assertEqual(again, ["OK"])
+    def test_drift_takes_the_last_event_state_unless_the_field_is_merged_or_closed(self):
+        for field, event in ((("open", "open"), ("merged", "closed")), (("merged", "closed"), ("open", "draft"))):
+            with self.subTest(field=field, event=event):
+                out, again, m = self.repair(
+                    {"pr": {"number": 4, "state": field[0]}, "repos": {"api": {"pr": {"number": 5, "state": field[1]}}}},
+                    [{"type": "pr", "number": 4, "state": event[0]},
+                     {"type": "pr", "repo": "api", "number": 5, "state": event[1]}])
+                self.assertEqual(out, ["FIXED PR-DRIFT M2 api #5 closed", "FIXED PR-DRIFT M2 - #4 merged"])
+                self.assertEqual((m["pr"]["state"], m["repos"]["api"]["pr"]["state"]), ("merged", "closed"))
+                self.assertEqual(again, ["OK"])
 
     def test_field_without_event_gets_one(self):
         out, again, m = self.repair(

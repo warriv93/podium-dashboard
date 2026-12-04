@@ -11,6 +11,8 @@ from podium_dashboard.pr import STATES, record_pr
 from podium_dashboard.renumber import Refused, dig, mentions, renumber
 from podium_dashboard.state import homed_milestones, milestone_homes, ref_of, split_ref
 
+FINAL = ("merged", "closed")
+
 UNKNOWN_KEYS = ("prs",)
 
 
@@ -116,6 +118,12 @@ def pr_repair(p, kind, line, m, repo, pr, state):
     return Problem(kind, line, record)
 
 
+def settled(field, event):
+    """The state a PR-DRIFT repair records: the field's when it is merged or closed and the last event's isn't, since
+    a PR field only reaches those from a fresher source than that event, else the last event's."""
+    return field if field in FINAL and event not in FINAL else event
+
+
 def pr_problems(p):
     states, found = pr_states(p), []
     for _, m in homed_milestones(p.data):
@@ -126,7 +134,8 @@ def pr_problems(p):
                                        m, repo, pr, pr.get("state")))
             elif state != pr.get("state"):
                 found.append(pr_repair(p, "PR-DRIFT", f"PR-DRIFT {ref_of(p.data, m)} {repo} #{pr['number']} "
-                                                      f"field={pr.get('state')} event={state}", m, repo, pr, state))
+                                                      f"field={pr.get('state')} event={state}", m, repo, pr,
+                                       settled(pr.get("state"), state)))
     return found
 
 
