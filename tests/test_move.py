@@ -3,7 +3,7 @@ import json
 import os
 import unittest
 
-from tests.test_cli import Cli
+from tests.test_cli import Cli, read_jsonl, op_log
 
 
 def run_data(*milestones):
@@ -21,11 +21,13 @@ class Move(Cli):
         return {m["id"]: m for m in self.state(self.run)["epics"][0]["milestones"]}
 
     def events(self):
-        path = os.path.join(self.run, "podium", "events.jsonl")
-        if not os.path.exists(path):
-            return []
-        with open(path) as f:
-            return [json.loads(line) for line in f]
+        return read_jsonl(os.path.join(self.run, "podium", "events.jsonl"))
+    def test_a_move_logs_moved(self):
+        self.env["PODIUM_ME"] = "ann"
+        self.podium("--dir", self.run, "move", "M10", "--to", "M11", "--pattern", "workflow-steps")
+        line = op_log(self.run)[-1]
+        self.assertEqual({k: line[k] for k in ("type", "milestone", "to", "pattern")},
+                         {"type": "moved", "milestone": "M10", "to": "M11", "pattern": "workflow-steps"})
 
     def test_moves_a_milestone_into_its_target_and_records_the_event(self):
         out = self.podium("--dir", self.run, "move", "M10", "--to", "M11", "--pattern", "workflow-steps").stdout

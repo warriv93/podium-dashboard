@@ -7,6 +7,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -16,6 +17,17 @@ DATA = {"project": {"title": "T"}, "active": {"epic": "e", "milestone": "M1"},
         "epics": [{"id": "e", "milestones": [{"id": "M1", "status": "working", "phase": "build",
                                                "stories": [{"id": "S1", "status": "todo", "deps": []},
                                                            {"id": "S2", "status": "todo", "deps": ["S1"]}]}]}]}
+
+
+def read_jsonl(path):
+    if not os.path.exists(path):
+        return []
+    with open(path) as f:
+        return [json.loads(line) for line in f]
+
+
+def op_log(run_dir, me="ann"):
+    return read_jsonl(os.path.join(run_dir, "podium", "log", f"{me}.jsonl"))
 
 
 class Cli(unittest.TestCase):
@@ -40,6 +52,57 @@ class Cli(unittest.TestCase):
     def state(self, run_dir):
         with open(os.path.join(run_dir, "podium", "podium.json")) as f:
             return json.load(f)
+
+
+class DomainChanges(Cli):
+    def setUp(self):
+        super().setUp()
+        self.env["PODIUM_ME"] = "ann"
+        self.run = self.run_at(os.path.join(self.tmp, "run"), {
+            "project": {"title": "T"}, "active": {"epic": "e", "milestone": "M1"},
+            "decisions": [{"id": "D1", "epic": "e", "question": "q", "status": "open", "affects": []}],
+            "epics": [{"id": "e", "milestones": [{"id": "M1", "status": "todo", "stories": []},
+                                                 {"id": "M2", "status": "todo", "owner": "bob", "stories": []}]}]})
+
+    def last(self):
+        return op_log(self.run)[-1]
+
+    def test_claim_logs_claimed(self):
+        self.podium("--dir", self.run, "claim", "M1")
+        line = self.last()
+        self.assertEqual({k: line[k] for k in ("type", "kind", "item", "owner")},
+                         {"type": "claimed", "kind": "milestone", "item": "M1", "owner": "ann"})
+        self.assertNotIn("from", line)
+
+    def test_a_forced_claim_names_the_owner_it_took_from(self):
+        self.podium("--dir", self.run, "claim", "M2", "--force")
+        self.assertEqual((self.last()["type"], self.last()["from"]), ("claimed", "bob"))
+
+    def test_decision_claim_logs_claimed_with_kind_decision(self):
+        self.podium("--dir", self.run, "decision", "claim", "D1")
+        line = self.last()
+        self.assertEqual({k: line[k] for k in ("type", "kind", "item", "owner")},
+                         {"type": "claimed", "kind": "decision", "item": "D1", "owner": "ann"})
+
+    def test_release_logs_released(self):
+        self.podium("--dir", self.run, "claim", "M1")
+        self.podium("--dir", self.run, "release", "M1")
+        line = self.last()
+        self.assertEqual((line["type"], line["milestone"]), ("released", "M1"))
+
+    def test_give_logs_given(self):
+        from podium_dashboard import commands, state
+        p = state.Podium(self.run)
+        with unittest.mock.patch.dict(os.environ, {"PODIUM_ME": "ann"}):
+            commands.give_milestone(p, "M2", "cy")
+        line = self.last()
+        self.assertEqual((line["type"], line["milestone"], line["to"], line["from"]), ("given", "M2", "cy", "bob"))
+
+    def test_a_set_with_an_event_logs_set_and_no_narrative_fields(self):
+        self.podium("--dir", self.run, "set", "milestone:M1", "phase=build", "--event", "phase", "to=build")
+        line = self.last()
+        self.assertEqual(line["type"], "set")
+        self.assertEqual(set(line) & {"to", "milestone", "item", "kind"}, set())
 
 
 class Discovery(Cli):

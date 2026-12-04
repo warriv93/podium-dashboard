@@ -9,7 +9,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from podium_dashboard import allocate, cli, sync  # noqa: E402
-from tests.test_cli import Cli  # noqa: E402
+from tests.test_cli import Cli, op_log  # noqa: E402
 from tests.test_sync import SyncCase  # noqa: E402
 
 RUN = {"project": {"title": "T"}, "epics": [
@@ -43,6 +43,13 @@ class Add(Cli):
     def test_appends_an_added_event(self):
         self.add("us1", '{"title":"X"}')
         self.assertEqual([(e["type"], e["milestone"], e["epic"]) for e in events(self.run)], [("added", "M31", "us1")])
+
+    def test_add_logs_milestone_added(self):
+        self.env["PODIUM_ME"] = "ann"
+        self.add("us1", '{"title":"X"}')
+        line = op_log(self.run)[-1]
+        self.assertEqual({k: line[k] for k in ("type", "milestone", "epic")},
+                         {"type": "milestone-added", "milestone": "M31", "epic": "us1"})
 
     def test_a_prefix_follows_the_shared_milestone_and_research_sequence(self):
         self.assertEqual(self.add("us2", '{"title":"Look"}', "--prefix", "R").stdout, "R31\n")

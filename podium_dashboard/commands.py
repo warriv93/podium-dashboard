@@ -256,6 +256,7 @@ def cmd_move(p, args):
     target["includes"] = includes + ([] if mine in includes else [mine])
     pattern = values.get("--pattern")
     p.event("moved", m["id"], to=target["id"], **({"pattern": pattern} if pattern else {}))
+    p.change("moved", milestone=m["id"], to=target["id"], **({"pattern": pattern} if pattern else {}))
     p.save()
     print(f"MOVED {m['id']} → {target['id']}")
 
@@ -402,6 +403,7 @@ def take(p, item_id, find, kind="milestone", force=False):
         refuse(item["id"], owner, kind)
     if owner != p.me:
         item["owner"] = p.me
+        p.change("claimed", kind=kind, item=item["id"], owner=p.me, **({"from": owner} if owner else {}))
         p.save()
         if p.synced():
             claimed_first(p, item_id, find, kind)
@@ -443,6 +445,7 @@ def give_milestone(p, milestone_id, to):
     else:
         del m["owner"]
     p.event("owner", m["id"], owner=to)
+    p.change("given", milestone=m["id"], to=to, **({"from": owner} if owner else {}))
     saved(p, f"{m['id']} given to {to or 'nobody'} by {p.me}")
     return owner
 
@@ -524,6 +527,7 @@ def cmd_release(p, args):
     if owner:
         del m["owner"]
         p.event("owner", m["id"], owner=None)
+        p.change("released", milestone=m["id"])
         p.save()
     print(f"released {m['id']}")
 

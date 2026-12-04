@@ -223,6 +223,7 @@ def renumber(p, ref, new=None, reason=None, force=False):
     repoint(p, p.data, moves)
     moved = [[os.path.relpath(src, p.root), os.path.relpath(dst, p.root)] for src, dst in moves]
     p.event("renumbered", **{"from": old, "to": new, "epic": epic, "moved": moved}, **({"reason": reason} if reason else {}))
+    p.change("renumbered", **{"from": old, "to": new, "epic": epic, "moved": moved})
     return Renumbered(old, new, epic, moved)
 
 
@@ -251,6 +252,7 @@ def remove(p, ref, force=False):
     milestones = next(e for e in p.epics() if str(e.get("id")) == epic)["milestones"]
     milestones[:] = [x for x in milestones if x is not m]
     p.event("removed", m["id"], epic=epic)
+    p.change("removed", milestone=m["id"], epic=epic)
     return Removed(m["id"], epic, [h for _, h in refs])
 
 

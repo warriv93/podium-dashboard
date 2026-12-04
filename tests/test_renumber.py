@@ -4,8 +4,10 @@ import os
 import subprocess
 import sys
 import unittest
+import unittest.mock
 
-from tests.test_cli import ROOT, Cli
+from podium_dashboard import renumber, state
+from tests.test_cli import ROOT, Cli, op_log
 from tests.test_sync import REF, SyncCase
 
 HISTORY = '{"at": "2026-01-01T00:00:00+00:00", "type": "status", "milestone": "M4", "status": "todo"}\n'
@@ -228,6 +230,43 @@ class Live(Repair):
         self.assert_refused(lambda code: self.renumber("M7", code=code), "S1.progress")
         self.assertEqual(self.renumber("M7", "--force").stdout, "RENUMBERED M7@us2 -> M31 (1 files)\n")
         self.assertEqual(self.read("podium/stories/M31/S1.progress"), "2026-01-01 COMMITTED abc\n")
+
+
+class Logged(Repair):
+    def setUp(self):
+        super().setUp()
+        self.env["PODIUM_ME"] = "ann"
+
+    def last(self):
+        return op_log(self.run)[-1]
+
+    def test_renumber_logs_renumbered(self):
+        self.renumber("M4@us2", "M41")
+        line = self.last()
+        self.assertEqual({k: line[k] for k in ("type", "from", "to", "epic")},
+                         {"type": "renumbered", "from": "M4", "to": "M41", "epic": "us2"})
+        self.assertIn(["spec-brief-m4.md", "spec-brief-m41.md"], line["moved"])
+
+    def test_rm_logs_removed(self):
+        self.rm("M4@us2", "--force")
+        line = self.last()
+        self.assertEqual({k: line[k] for k in ("type", "milestone", "epic")},
+                         {"type": "removed", "milestone": "M4", "epic": "us2"})
+
+    def test_two_renumbers_in_one_save_log_one_batch(self):
+        data = two_m4s()
+        data["epics"][0]["milestones"][1]["id"] = "M5"
+        data["epics"][0]["milestones"][1].pop("deps")
+        self.run_at(self.run, data)
+        with unittest.mock.patch.dict(os.environ, {"PODIUM_ME": "ann"}):
+            p = state.Podium(self.run)
+            renumber.renumber(p, "M4@us1")
+            renumber.renumber(p, "M5@us1")
+            p.save()
+        lines = op_log(self.run)
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["type"], "batch")
+        self.assertEqual([c["type"] for c in lines[0]["changes"]], ["renumbered", "renumbered"])
 
 
 class Synced(SyncCase):
