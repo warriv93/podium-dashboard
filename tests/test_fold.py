@@ -2,13 +2,12 @@
 import copy
 import json
 import os
-import shutil
-import tempfile
 import time
 import types
 import unittest
 
 from podium_dashboard import fold, oplog
+from tests.test_oplog import LogCase
 
 DOMAIN_TYPES = ["claimed", "released", "given", "milestone-added", "moved", "renumbered", "removed", "pr"]
 
@@ -17,11 +16,9 @@ def set_to(path, value):
     return {"path": path, "op": "=", "value": value}
 
 
-class Check(unittest.TestCase):
+class Check(LogCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp)
-        self.log = oplog.OpLog(os.path.join(self.tmp, "log"))
+        super().setUp()
         self.on_disk = {}
         self.p = types.SimpleNamespace(oplog=self.log, me="ann", read=lambda: copy.deepcopy(self.on_disk))
 

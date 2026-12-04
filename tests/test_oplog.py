@@ -111,11 +111,16 @@ class Fold(unittest.TestCase):
         self.assertEqual(oplog.fold(lines), {"a": 1})
 
 
-class Append(unittest.TestCase):
+class LogCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
         self.log = oplog.OpLog(os.path.join(self.tmp, "log"))
+
+
+class Append(LogCase):
+    def setUp(self):
+        super().setUp()
         self.path = os.path.join(self.tmp, "log", "ann.jsonl")
 
     def test_writes_the_envelope_with_the_next_seq_and_the_fields(self):
