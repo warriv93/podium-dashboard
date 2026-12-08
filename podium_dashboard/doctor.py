@@ -153,10 +153,10 @@ def problems(p):
 
 
 def path_text(path):
-    """An op path as `epics[e].milestones[M1].status`."""
+    """An op path as `epics[e].milestones[M1].status`, a uid step showing its uid."""
     text = ""
     for step in path:
-        text += f"[{step['id']}]" if isinstance(step, dict) else f"{'.' if text else ''}{step}"
+        text += f"[{step.get('id', step.get('uid'))}]" if isinstance(step, dict) else f"{'.' if text else ''}{step}"
     return text
 
 

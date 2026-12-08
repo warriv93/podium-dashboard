@@ -16,15 +16,16 @@ import json
 import math
 import os
 import re
+import secrets
 import sys
 import time
 import urllib.request
 
-from podium_dashboard.files import NOW, write_atomic
+from podium_dashboard.files import NOW, comparable, write_atomic
 from podium_dashboard.human import (DAYS, HOURS, HUMAN_FILE, availability, day_set, human_hours,  # noqa: F401
                                     human_line, human_state, in_hours, local, me, next_change, write_human)
 from podium_dashboard.merge import DuplicateIds, rebase
-from podium_dashboard.oplog import ENVELOPE, LogSkipped, OpLog, diff
+from podium_dashboard.oplog import ENVELOPE, GENESIS, LogSkipped, OpLog, diff
 
 STAGES = ("STARTED", "RED", "GREEN", "REFACTOR", "FIX", "NOTE", "CONTRACT", "COMMITTED", "FAILED")
 ACT_ON = {"confirm", "reverse", "asana", "asana-done", "asana-complete"}
@@ -138,6 +139,8 @@ class Podium:
         with self.locked():
             fresh = self.read()
             self.data = rebased(self.base, self.data, fresh)
+            if self.log_synced():
+                with_uids(self.data, lambda epic, m: secrets.token_hex(6))
             refuse_new_duplicates(fresh, self.data)
             self.adopt_build_all()
             self.adopt_later()
@@ -146,6 +149,10 @@ class Podium:
             self.log(fresh, self.data)
             self.changes = []
             self.base = copy.deepcopy(self.data)
+
+    def log_synced(self):
+        """Whether the run's state is the fold of everyone's log: its log folder holds genesis.json."""
+        return os.path.exists(os.path.join(self.oplog.folder, GENESIS))
 
     def change(self, type_, **fields):
         """Name what the next save means beyond its field changes, as `type_` with `fields`: its op log line says so.
@@ -163,8 +170,14 @@ class Podium:
             type_, fields = self.changes[0]["type"], {k: v for k, v in self.changes[0].items() if k != "type"}
         elif type_ is None and self.changes:
             type_, fields = "batch", {"changes": self.changes}
+        if self.log_synced():
+            before, after = comparable(before), comparable(after)
+        ops = diff(before, after)
+        seen = labels_seen(after, ops) if self.log_synced() else {}
+        if seen:
+            fields = {**fields, "labels": seen}
         try:
-            self.oplog.append(self.me, type_ or "set", diff(before, after), before, **fields)
+            self.oplog.append(self.me, type_ or "set", ops, before, **fields)
         except LogSkipped as e:
             print(f"LOG SKIPPED {e}", file=sys.stderr)
 
@@ -388,6 +401,14 @@ def next_id(data, prefix="M"):
     return f"{prefix}{max(found, default=0) + 1}"
 
 
+def with_uids(data, make):
+    """Give every milestone of a podium.json's `data` without a `uid` the one `make(epic id, milestone)` returns."""
+    for epic, m in homed_milestones(data):
+        if not isinstance(m.get("uid"), str):
+            m["uid"] = make(epic, m)
+    return data
+
+
 def person_of(data, name):
     """`people.<name>` of a podium.json's data, created when absent."""
     people = data.get("people")
@@ -396,6 +417,24 @@ def person_of(data, name):
     if not isinstance(people.get(name), dict):
         people[name] = {}
     return people[name]
+
+
+def labels_seen(data, ops):
+    """{uid: id} of the milestones of `data` that `ops` name by uid: the label their writer saw."""
+    named = {step["uid"] for op in ops for step in op["path"] if isinstance(step, dict) and "uid" in step}
+    return {m["uid"]: m.get("id") for _, m in homed_milestones(data) if m.get("uid") in named}
+
+
+def tell(data, name, reason):
+    """Add `reason` to the needsYou of person `name` in podium.json's `data`, after any reason already pending."""
+    person = person_of(data, name)
+    pending = person["needsYou"] if "needsYou" in person else data.get("needsYou")
+    if reason in str(pending.get("reason") if isinstance(pending, dict) else pending):
+        return
+    if isinstance(pending, dict):
+        person["needsYou"] = {**pending, "reason": "; ".join(str(x) for x in (pending.get("reason"), reason) if x)}
+    else:
+        person["needsYou"] = {"reason": f"{pending}; {reason}" if pending else reason}
 
 
 CHECKOUT_DIRS = ("repos", "worktrees")

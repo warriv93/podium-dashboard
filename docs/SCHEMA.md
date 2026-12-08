@@ -14,7 +14,8 @@ Unknown keys in `podium.json` pass through every command untouched, so an orches
 | `handoffs.json` | the server | yes |
 | planning docs (`*.md` and `**/*.md` anywhere in the run dir, `spec/**`, `mock/**`, `domain-stories/**`) | orchestrator | yes, unless this machine's lists leave them out |
 | documents `podium.json` references inside the run dir, a milestone's or epic's `mock` path among them: the references of your own milestones, plus the epics' specs, mocks and artifacts and the quest doc (every reference in a run without owners or `people`) | orchestrator | yes, even when no include covers them; never a Python file, a native module or an excluded one. A pull writes the ones any reference names |
-| `log/<person>.jsonl` | every write of `podium.json` on this machine | never (each machine keeps its own) |
+| `log/<person>.jsonl` | every write of `podium.json` on this machine | in a log-synced run always, whatever the lists say, merged as the union of its lines; in any other run never (each machine keeps its own) |
+| `log/genesis.json` | `podium sync cutover`, or `init` creating a run | always; the ref's wins |
 | `requests.jsonl` | the server | never |
 | `cursor.json` | `podium requests` | never |
 | `watcher.json` | `podium watch` | never |
@@ -87,6 +88,7 @@ Never synced either: `repos/**`, `worktrees/**`, `*.logs/**`, `*.tmp`, `*.remote
 | `brief`, `spec`, `archive` | paths to documents |
 | `branch` | the integration branch (single-repo) |
 | `repos` | `{<repo>: {path, branch, base, pr: {number, state, url}}}` (`state` draft, open, merged or closed) for a multi-repo milestone; `path` is relative to the run dir or `~`-based, and inside the run dir only under `repos/` or `worktrees/` (`state.checkout_path` refuses any other) |
+| `uid` | in a log-synced run: an id the milestone keeps for life, whatever its `id` becomes; log lines name it by `uid`. A random 12-hex id for a milestone added since; `<epic>/<id>` (`#2` on for a repeat) for one in the state the cutover started from; `older/<epic>/<id>` for one an older client added |
 | `landedSha` | the landing commit: a string, or `{<repo>: <sha>}` for several repos |
 | `shippedAt` | date it landed |
 | `covers` | the requirements it covers |
@@ -170,9 +172,9 @@ An event is major, and saves the run when sync is on, if its type is `status`, `
 
 The op log: one line per write of `podium.json` by `<person>` (`podium whoami`), appended under the run's lock right after the write, so folding the lines in file order rebuilds `podium.json`. `<person>` must name a file in `log/` (no `/`, `\`, or leading `.`). A line that can't be written leaves `podium.json` saved and prints `LOG SKIPPED <why>` to stderr.
 
-Each line is `{"v": 1, "id": "<person>:<seq>", "at": "<ISO time>", "by": "<person>", "type": "<type>", "ops": [...], ...}`. `seq` counts up from 1 per person: one past the last line that parses, so a line torn by a crash is skipped and the next line takes its number. A reader skips a line whose `v` it doesn't know.
+Each line is `{"v": 1, "id": "<person>:<seq>", "at": "<ISO time>", "hlc": "<ISO time>", "by": "<person>", "type": "<type>", "ops": [...], ...}`. `seq` counts up from 1 per person: one past the last line that parses, so a line torn by a crash is skipped and the next line takes its number. `hlc` is a UTC time with microseconds, now or one microsecond past the highest line of any log in `log/` when the clock reads earlier, so a line is always above every line this machine holds; a line from before `hlc` is read by its `at`. In a log-synced run a line whose ops name milestones by `uid` carries `labels`, `{uid: id}` as its writer saw them, so the fold knows a write made under a label that has since moved. A reader skips a line whose `v` it doesn't know.
 
-An op is `{"path": [...], "op": "=", "value": <JSON>}` or `{"path": [...], "op": "del"}`, applied in order. A path step is an object key, or `{"id": <id>}` for the item with that id in a list of objects whose ids are all unique: `=` replaces that item, or appends it when no item holds the id, and `del` removes it. Any other list that changed, and a list of ids whose order changed or that gained an item before its end, is set whole at its own path. An empty path sets the whole state. The ops of a line take `podium.json` from what was on disk when the write began to what it wrote, so a write another command made meanwhile is never in this one's line.
+An op is `{"path": [...], "op": "=", "value": <JSON>}` or `{"path": [...], "op": "del"}`, applied in order. A path step is an object key, `{"uid": <uid>}` for the item with that uid in a list of objects that all hold a unique string `uid` (a log-synced run's milestones), or `{"id": <id>}` for the item with that id in a list of objects whose ids are all unique; a step names whichever key it holds, so an `{"id"}` line still applies to a list with uids: `=` replaces that item, or appends it when no item holds the id, and `del` removes it. Any other list that changed, and a list of ids whose order changed or that gained an item before its end, is set whole at its own path. An empty path sets the whole state. The ops of a line take `podium.json` from what was on disk when the write began to what it wrote, so a write another command made meanwhile is never in this one's line.
 
 | `type` | Written by | Extra keys |
 |---|---|---|
@@ -189,8 +191,16 @@ An op is `{"path": [...], "op": "=", "value": <JSON>}` or `{"path": [...], "op":
 | `removed` | `rm` | `milestone`, `epic` |
 | `pr` | `pr`, `doctor --fix` | `milestone`, `repo`, `number`, `url`, `state` |
 | `batch` | a write naming several changes | `changes`: each as `{"type", ...its keys}` |
+| `joined` | the cutover, on each person's first log-synced sync | `genesis`: the id of the genesis it joins; `ops`: that machine's unsaved changes |
+| `absorbed` | a log-synced sync that finds a tip an older client wrote | `sha` of that tip; `ops`: what it changed beyond the logs. Applies once per `sha` |
+| `claim-lost` | acknowledging a claim the fold gave someone else | `line`: the id of the lost `claimed` line |
+| `healed` | `doctor --fold --fix` in a log-synced run | `ops`: from the fold to `podium.json` |
 
-Folding starts from `{}`, starts over at each `genesis` and `snapshot` from its `state`, and applies the `ops` of every other line, whatever its type, so a type an extension names with `p.change` folds too. An op under a path the folded state lacks (a write the log missed) is skipped, and `doctor --fold` shows the difference as drift.
+### Genesis and the run's fold (`log/genesis.json`)
+
+A run is log-synced once `log/genesis.json` exists: `{"v": 1, "id": "<16 hex of the state's sha256>", "hlc", "by", "from": "<the commit it started from>", "state": {...}}`. Its state is `podium.json` as it was then, without `updatedAt`, the machine's `sync` keys and `orchestrator.extension`, every milestone given a `uid`. `podium.json` is then the fold of the genesis and every person's log: each person's segment (lines with `hlc` from their first `joined` line naming the genesis' `id` on; `genesis`, `snapshot` and `pulled` lines never) merged in `(hlc, by, seq)` order, `absorbed` lines once per `sha`, any other type by its ops.
+
+Folding one log starts from `{}`, starts over at each `genesis` and `snapshot` from its `state`, and applies the `ops` of every other line, whatever its type, so a type an extension names with `p.change` folds too. An op under a path the folded state lacks (a write the log missed) is skipped, and `doctor --fold` shows the difference as drift; a set adds the dicts its key steps after the last item step need, so two people adding keys under one new dict keep both.
 
 ## Progress files
 

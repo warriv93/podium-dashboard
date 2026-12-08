@@ -3,8 +3,12 @@ machine's record moves to the next free id before the merge."""
 import json
 import os
 import unittest
+import unittest.mock
 
-from podium_dashboard import renumber, sync
+from podium_dashboard import renumber, state, sync
+from podium_dashboard.logfold import Relabel
+from tests.test_cli import op_log
+from tests.test_renumber import Repair, two_m4s
 from tests.test_sync import SyncCase
 
 THREE = {"project": {"title": "T"}, "needsYou": None,
@@ -150,6 +154,64 @@ class Heal(SyncCase):
         self.assertRegex(sync.save(self.b), r"^SAVED ")
         self.set_status(self.a, "M3", "working")
         self.assertRegex(sync.save(self.a), r"^FAILED podium/podium.json: duplicate id M1 in one list")
+
+
+class Follow(Repair):
+    def setUp(self):
+        super().setUp()
+        data = two_m4s()
+        for e in data["epics"]:
+            for m in e["milestones"]:
+                m["uid"] = f"{m['id']}-{e['id']}"
+        data["epics"][1]["milestones"][0]["owner"] = "ann"
+        self.run_at(self.run, data)
+        self.mine = Relabel(uid="M4-us2", old="M4", new="M31", adder="ann", keeper="bob")
+        patched = unittest.mock.patch.dict(os.environ, {"PODIUM_ME": "ann"})
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def follow(self, *relabels):
+        return renumber.follow(state.Podium(self.run), list(relabels))
+
+    def test_my_relabelled_milestone_moves_files_and_refs_and_logs_renumbered(self):
+        done = self.follow(self.mine)
+        self.assertEqual([(r.old, r.new, r.epic) for r in done], [("M4", "M31", "us2")])
+        us1, us2 = self.milestones("us1"), self.milestones("us2")
+        self.assertEqual((us1["M4"]["title"], us2["M31"]["title"], us2["M5"]["deps"]), ("Login", "Logout", ["M31"]))
+        self.assertEqual(self.read("podium/stories/M31/S1.md"), "Story S1 of M4\n")
+        self.assertEqual(self.read("spec-brief-m31.md"), "# M4 brief\n")
+        self.assertEqual(json.loads(self.read("podium/handoffs.json")), {"M31/S1": {"at": "t"}, "M30/S2": {"at": "t"}})
+        self.assertEqual([(e["type"], e["from"], e["to"], e["reason"]) for e in self.new_events()],
+                         [("renumbered", "M4", "M31", "sync")])
+        self.assertEqual([line["type"] for line in op_log(self.run)], ["renumbered"])
+
+    def test_tells_my_owner_who_kept_the_label(self):
+        self.follow(self.mine)
+        self.assertIn("M4 is now M31: bob added M4 first", self.state(self.run)["people"]["ann"]["needsYou"]["reason"])
+
+    def test_a_relabel_of_someone_elses_milestone_does_nothing_here(self):
+        before = self.snapshot()
+        theirs = Relabel(uid="M4-us1", old="M4", new="M32", adder="bob", keeper="ann")
+        self.assertEqual(self.follow(theirs), [])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_live_milestone_refuses_and_nothing_moves(self):
+        self.write("podium/stories/M4/S1.progress", "2026-12-03T10:00:00Z STARTED\n")
+        before = self.snapshot()
+        with self.assertRaises(renumber.Refused) as refused:
+            self.follow(self.mine)
+        self.assertEqual(str(refused.exception),
+                         "M4 clashes with bob's M4 but M4 has a story in progress: podium/stories/M4/S1.progress:"
+                         " run podium renumber M4@us2 once it is free")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_one_live_milestone_moves_none_of_the_others(self):
+        self.write("repos/m7/api/README.md", "checkout\n")
+        before = self.snapshot()
+        seventh = Relabel(uid="M7-us2", old="M7", new="M32", adder="ann", keeper="bob")
+        with self.assertRaises(renumber.Refused):
+            self.follow(self.mine, seventh)
+        self.assertEqual(self.snapshot(), before)
 
 
 if __name__ == "__main__":

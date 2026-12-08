@@ -207,6 +207,24 @@ The common save is the merge base of the ref and the remote's commit. `podium/sy
 
 Two refusals fail a save or pull with `FAILED <why>` before anything is written or pushed: a merged `podium.json` that lacks a milestone the remote has which the local side still has or never had (`the merge would drop milestones M7 this machine never deleted: nothing changed here, nothing pushed`), and a list with one id twice, which can't pair up by id (`podium/podium.json: duplicate id M1 in one list: refusing to merge it`).
 
+### Log-synced runs
+
+A run whose `podium/log/` holds `genesis.json` (format in `SCHEMA.md`) syncs its logs instead of merging `podium.json`. Every machine carries `log/*.jsonl` and `log/genesis.json` whatever its lists say; a person's log merges as the union of its lines, the genesis as the ref's. `podium.json` is never merged: after a pull or a save's merge each machine folds the genesis and every person's log into it, with no log line of its own (no `pulled`), and the ref's `podium.json` is that fold, for clients that still read it. Every commit a log-synced machine makes carries the trailer `Podium-Log: 1`; a commit without it that no log-synced machine has built on was made by an older client, and what it changed against its parent comes in as one `absorbed` line per commit. The ref's `podium.json` also carries the orchestrator's extension, so a machine joining takes it. Other files merge as above.
+
+A run that isn't log-synced syncs as above until someone runs `podium sync cutover` (a run `init` creates is log-synced from the start). Cutover pulls, then writes the genesis from the merged state when the remote has none; every other machine joins the remote's genesis on its next sync, its unsaved changes as one `joined` line. A save whose push the ref rejected because it gained another genesis meanwhile joins that one instead on its next try. The log a machine kept before it cut over stays on it as `log/<person>.jsonl.before-log-sync`, since it holds the machine's own sync keys.
+
+The fold settles what a merge used to. Two milestones holding one id keep it for the one others touched first while they saw it under that id (else the one added first); the other is relabelled with the next free id, and its adder's machine renumbers its files and adds to their needsYou `<old> is now <new>: <keeper> added <old> first`. A milestone still live there fails the sync instead, moving nothing:
+
+```
+FAILED <old> clashes with <keeper>'s <old> but <why>: run podium renumber <ref> once it is free
+```
+
+Two claims of one milestone keep the first in the fold; the other person's machine prints, once, and adds it to their needsYou:
+
+```
+CLAIM LOST <ref> to <owner>
+```
+
 ### Deletion
 
 A pull deletes a local file only when it was in the last synced tree, is unchanged here, this machine's lists cover it, and the remote dropped it. Files that never synced are never deleted.

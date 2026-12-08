@@ -12,6 +12,7 @@ import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+from podium_dashboard import cutover, legacy, logsync  # noqa: E402
 from podium_dashboard import human, sync  # noqa: E402
 from podium_dashboard.state import Podium  # noqa: E402
 
@@ -85,8 +86,8 @@ class SyncCase(unittest.TestCase):
         self.assertEqual(p.me, person)
         return p
 
-    def push_tree(self, files):
-        """Put a commit holding `files` ({path: text}), built by hand, on the remote's ref."""
+    def push_tree(self, files, message="by hand"):
+        """Put a commit holding `files` ({path: text}), built by hand, with `message`, on the remote's ref."""
         def tree(entries):
             subs, lines = {}, []
             for path, text in entries.items():
@@ -101,7 +102,7 @@ class SyncCase(unittest.TestCase):
         plumb = lambda *args, input=None: subprocess.run(["git", "--git-dir", self.bare, *args], input=input, text=True,
                                                          capture_output=True, check=True).stdout.strip()
         tip = self.remote_tip()
-        sha = plumb("commit-tree", tree(files), *(["-p", tip] if tip else []), "-m", "by hand")
+        sha = plumb("commit-tree", tree(files), *(["-p", tip] if tip else []), "-m", message)
         plumb("update-ref", REF, sha)
 
     def reject_pushes(self, times):
@@ -1322,6 +1323,78 @@ class Pulled(SyncCase):
         self.assertEqual((lines[-1]["type"], lines[-1]["sha"]), ("pulled", self.remote_tip()))
         self.assertEqual(p.read()["epics"], DATA["epics"])
         self.assert_folds_to_the_file(p)
+
+
+class LogSyncedDispatch(SyncCase):
+    """A run whose log folder holds genesis.json syncs its logs; any other run syncs podium.json as before."""
+
+    GENESIS = {"v": 1, "id": "g1", "state": {}}
+    PROJECTION = sync.dump({"project": {"title": "folded"}})
+
+    def setUp(self):
+        super().setUp()
+        os.environ["PODIUM_ME"] = "ann"
+        fakes = {(logsync, "merge_log"): lambda mine, theirs: theirs + mine,
+                 (logsync, "projection"): lambda genesis, logs: self.PROJECTION,
+                 (logsync, "refold"): None, (legacy, "absorb"): None,
+                 (cutover, "start"): None, (cutover, "join"): None, (cutover, "rejoin"): None}
+        self.calls = {}
+        for (module, name), fake in fakes.items():
+            patcher = unittest.mock.patch.object(module, name, side_effect=fake)
+            self.calls[name] = patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def log_synced(self, name, **sync_block):
+        p = self.run_in(self.clone(name), **sync_block)
+        p.oplog.write_genesis(self.GENESIS)
+        return p
+
+    def called(self, *names):
+        return {name for name in names if self.calls[name].called}
+
+    def diverge(self, a, b):
+        self.set_status(a, "M2", "working")
+        self.set_status(b, "M1", "done")
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertRegex(sync.save(b), r"^SAVED ")
+
+    def test_a_legacy_run_never_takes_the_log_path_and_stays_legacy_after_its_merge(self):
+        a = self.run_in(self.clone("a"))
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        b = self.run_in(self.clone("b"), None)
+        self.assertRegex(sync.pull(b), r"^PULLED ")
+        self.diverge(a, b)
+        self.assertRegex(sync.pull(a), r"^PULLED ")
+        self.assertEqual(self.called("merge_log", "projection", "refold", "absorb", "start", "join", "rejoin"), set())
+        self.assertNotIn(legacy.TRAILER, git("--git-dir", self.bare, "log", "--format=%B", REF))
+
+    def test_a_run_with_genesis_always_takes_the_log_path(self):
+        a = self.log_synced("a")
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertEqual(json.loads(self.remote_file("podium/podium.json")), {"project": {"title": "folded"}})
+        b = self.log_synced("b")
+        self.set_status(b, "M1", "done")
+        self.assertRegex(sync.pull(b), r"^PULLED ")
+        self.diverge(a, b)
+        self.assertRegex(sync.pull(a), r"^PULLED ")
+        self.assertEqual(self.called("merge_log", "projection", "refold", "absorb"),
+                         {"merge_log", "projection", "refold", "absorb"})
+        self.assertEqual(self.called("start", "join"), set())
+        self.assertNotIn("pulled", [line["type"] for line in a.oplog.lines("ann")])
+        self.assertTrue(all(legacy.TRAILER in body for body in
+                            git("--git-dir", self.bare, "log", "--format=%B%x00", REF).split("\0")[:-1]))
+
+    def test_logs_travel_even_when_the_run_excludes_them(self):
+        a = self.log_synced("a", include=["podium/podium.json"], exclude=["podium/log/**"])
+        self.set_status(a, "M2", "working")
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertEqual(self.remote_files(), ["podium/log/ann.jsonl", "podium/log/genesis.json", "podium/podium.json"])
+
+    def test_a_legacy_run_never_carries_its_log(self):
+        a = self.run_in(self.clone("a"), include=["podium/**"])
+        self.set_status(a, "M2", "working")
+        self.assertRegex(sync.save(a), r"^SAVED ")
+        self.assertEqual(self.remote_files(), ["podium/podium.json"])
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from podium_dashboard.files import write_atomic
 from podium_dashboard.state import (find_milestone, homed_milestones, milestone_homes, next_id, prefix_of, ref_of,
-                                    split_ref, valid_id)
+                                    split_ref, tell, valid_id)
 
 
 class Refused(Exception):
@@ -200,7 +200,11 @@ def free_id(p, new, prefix):
 def renumber(p, ref, new=None, reason=None, force=False):
     """Give the milestone `ref` names the id `new`, else the next free one, moving its files and rewriting every
     reference to it; the caller saves. Raises Refused and changes nothing when it may not."""
-    epic, m = located(p, ref)
+    return renumber_milestone(p, *located(p, ref), new, reason, force)
+
+
+def renumber_milestone(p, epic, m, new=None, reason=None, force=False):
+    """`renumber` of milestone `m` of `epic`."""
     old = m["id"]
     if not valid_id(old):
         raise Refused(f"{old!r} is no milestone id: fix it by hand")
@@ -283,3 +287,22 @@ def cmd_rm(p, args):
         sys.exit(f"podium: {e}")
     p.save()
     print(f"REMOVED {done.id}@{done.epic}")
+
+
+def follow(p, relabels):
+    """Renumber each milestone this person added that the fold gave a new label, and tell its owner who kept the old
+    one; saves. Raises Refused, moving nothing, while any of them is live. Returns [Renumbered]."""
+    held = {m.get("uid"): (epic, m) for epic, m in homed_milestones(p.data)}
+    mine = [(r, *held[r.uid]) for r in relabels if r.adder == p.me and r.uid in held]
+    for r, epic, m in mine:
+        why = live(p, m, force=m.get("status") == "done")
+        if why:
+            raise Refused(f"{r.old} clashes with {r.keeper}'s {r.old} but {why}: run podium renumber {m['id']}@{epic}"
+                          " once it is free")
+    done = []
+    for r, epic, m in mine:
+        done.append(renumber_milestone(p, epic, m, r.new, reason="sync", force=True))
+        tell(p.data, m.get("owner") or p.me, f"{r.old} is now {r.new}: {r.keeper} added {r.old} first")
+    if done:
+        p.save()
+    return done

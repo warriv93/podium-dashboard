@@ -6,7 +6,7 @@ import shlex
 import subprocess
 import sys
 
-from podium_dashboard import human, sync
+from podium_dashboard import cutover, human, sync
 from podium_dashboard.files import git_argv
 from podium_dashboard.human import availability, day_set, human_hours, human_line, me, write_human
 from podium_dashboard.state import (NOW, STAGES, Ambiguous, NotFound, assign, building, duplicate_lines, find_milestone,
@@ -608,6 +608,8 @@ def cmd_init(p, args):
         orchestrator["phases"] = [x.strip() for x in opts["--phases"].split(",") if x.strip()]
     p.data["orchestrator"] = orchestrator
     p.save()
+    if created:
+        cutover.start(p, None)
     print(f"{'created' if created else 'updated'} {p.path}")
 
 

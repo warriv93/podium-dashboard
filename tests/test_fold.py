@@ -6,8 +6,9 @@ import os
 import time
 import types
 import unittest
+import unittest.mock
 
-from podium_dashboard import fold, oplog
+from podium_dashboard import doctor, fold, oplog
 from tests.test_cli import Cli, op_log, read_jsonl
 from tests.test_oplog import LogCase
 
@@ -23,7 +24,7 @@ class Check(LogCase):
         super().setUp()
         self.on_disk = {}
         self.p = types.SimpleNamespace(oplog=self.log, me="ann", read=lambda: copy.deepcopy(self.on_disk),
-                                       locked=contextlib.nullcontext)
+                                       locked=contextlib.nullcontext, log_synced=lambda: False)
 
     def save(self, type_, after, **fields):
         self.log.append("ann", type_, oplog.diff(self.on_disk, after), self.on_disk, **fields)
@@ -94,6 +95,73 @@ class Check(LogCase):
         self.assertLess(elapsed, 200)
 
 
+GENESIS = {"v": 1, "id": "g1", "state": {"project": {"title": "T"}, "epics": []}}
+
+
+def hlc(second):
+    return f"2026-12-08T10:00:{second:02d}.000000+00:00"
+
+
+def logged(person, seq, second, type_, ops=(), **fields):
+    return {"v": 1, "id": f"{person}:{seq}", "at": hlc(second)[:19] + "+00:00", "hlc": hlc(second), "by": person,
+            "type": type_, "ops": list(ops), **fields}
+
+
+class Everyone(LogCase):
+    def setUp(self):
+        super().setUp()
+        self.log.write_genesis(GENESIS)
+        self.write("ann", [logged("ann", 1, 0, "joined", genesis="g1"),
+                           logged("ann", 2, 2, "set", [set_to(["a"], 1)])])
+        self.write("bob", [logged("bob", 1, 1, "joined", genesis="g1"),
+                           logged("bob", 2, 3, "set", [set_to(["b"], 2)])])
+        self.on_disk = {"project": {"title": "T"}, "epics": [], "a": 1, "b": 2, "updatedAt": "now"}
+        self.p = types.SimpleNamespace(oplog=self.log, me="ann", read=lambda: copy.deepcopy(self.on_disk),
+                                       locked=contextlib.nullcontext, log_synced=lambda: True)
+
+    def write(self, person, lines):
+        os.makedirs(self.log.folder, exist_ok=True)
+        with open(self.log.path(person), "w") as f:
+            f.writelines(json.dumps(line) + "\n" for line in lines)
+
+    def test_two_peoples_logs_fold_to_the_file(self):
+        report = fold.check(self.p)
+
+        self.assertEqual((report.events, report.drift), (4, []))
+
+    def test_a_hand_edit_shows_as_drift(self):
+        self.on_disk["a"] = 9
+
+        self.assertEqual(fold.check(self.p).drift, [["a"]])
+
+    def test_drift_under_a_uid_step_names_the_uid(self):
+        self.on_disk["epics"] = [{"id": "e", "milestones": [{"uid": "u1", "id": "M1", "status": "todo"}]}]
+        self.write("bob", [logged("bob", 1, 1, "joined", genesis="g1"), logged("bob", 2, 3, "set", [set_to(["b"], 2)]),
+                           logged("bob", 3, 4, "set", [set_to(["epics"], [{"id": "e", "milestones": [
+                               {"uid": "u1", "id": "M1", "status": "done"}]}])])])
+
+        self.assertEqual(doctor.fold_lines(self.p, False), ["FOLD-DRIFT epics[e].milestones[u1].status"])
+
+    def test_fix_appends_one_healed_line_and_no_snapshot(self):
+        self.on_disk["a"] = 9
+        self.on_disk["c"] = 3
+
+        self.assertEqual(fold.heal(self.p), "FIXED fold healed")
+
+        added = self.log.lines("ann")[2:]
+        self.assertEqual([x["type"] for x in added], ["healed"])
+        self.assertEqual(added[0]["ops"], oplog.diff({"project": {"title": "T"}, "epics": [], "a": 1, "b": 2},
+                                                     {"project": {"title": "T"}, "epics": [], "a": 9, "b": 2,
+                                                      "c": 3}))
+        self.assertNotIn("snapshot", [x["type"] for x in self.log.lines("ann") + self.log.lines("bob")])
+        self.assertEqual(fold.check(self.p).drift, [])
+
+    def test_a_log_it_cannot_write_is_left(self):
+        self.on_disk["a"] = 9
+        with unittest.mock.patch.object(oplog.OpLog, "append", side_effect=oplog.LogSkipped("no")):
+            self.assertEqual(fold.heal(self.p), "LEFT fold healed: LOG SKIPPED no")
+
+
 class Heal(Cli):
     def test_one_snapshot_heals_all_drift(self):
         self.env["PODIUM_ME"] = "ann"
@@ -136,7 +204,7 @@ class Heal(Cli):
 
     def test_a_log_it_cannot_write_is_left(self):
         p = types.SimpleNamespace(oplog=oplog.OpLog(os.path.join(self.tmp, "file")), me="ann", read=dict,
-                                  locked=contextlib.nullcontext)
+                                  locked=contextlib.nullcontext, log_synced=lambda: False)
         with open(os.path.join(self.tmp, "file"), "w"):
             pass
         self.assertTrue(fold.heal(p).startswith("LEFT fold snapshot: LOG SKIPPED "))

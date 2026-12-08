@@ -7,6 +7,8 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
+from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -110,14 +112,19 @@ class Fold(unittest.TestCase):
                  line("snapshot", v=2, state={})]
         self.assertEqual(oplog.fold(lines), {"a": 2})
 
-    def test_an_op_under_a_path_the_state_lacks_is_skipped(self):
+    def test_an_op_under_an_item_the_state_lacks_is_skipped_and_a_set_under_a_missing_key_makes_it(self):
         lines = [line("genesis", state={"epics": [{"id": "e", "milestones": []}]}),
                  line("set", ops=[{"path": ["epics", {"id": "e"}, "milestones", {"id": "M9"}, "status"], "op": "=",
                                    "value": "done"},
                                   {"path": ["gone", "x"], "op": "=", "value": 1},
                                   {"path": ["never"], "op": "del"},
                                   {"path": ["b"], "op": "=", "value": 2}])]
-        self.assertEqual(oplog.fold(lines), {"epics": [{"id": "e", "milestones": []}], "b": 2})
+        self.assertEqual(oplog.fold(lines), {"epics": [{"id": "e", "milestones": []}], "gone": {"x": 1}, "b": 2})
+
+    def test_a_set_under_an_item_of_a_missing_list_adds_nothing(self):
+        lines = [line("genesis", state={"a": 1}),
+                 line("set", ops=[{"path": ["decisions", {"id": "D1"}, "status"], "op": "=", "value": "open"}])]
+        self.assertEqual(oplog.fold(lines), {"a": 1})
 
 
 class LogCase(unittest.TestCase):
@@ -153,6 +160,13 @@ class Genesis(LogCase):
         self.assertEqual([x["type"] for x in self.log.lines("ann")], ["genesis", "set"])
 
 
+    def test_a_persons_first_line_on_a_log_synced_run_joins_its_genesis_first(self):
+        self.log.write_genesis({"v": 1, "id": "g1", "state": SAMPLE})
+        self.log.append("ann", "set", [], SAMPLE)
+        self.log.append("ann", "set", [], SAMPLE)
+        self.assertEqual([(x["type"], x.get("genesis"), x.get("ops")) for x in self.log.lines("ann")[1:]],
+                         [("joined", "g1", []), ("set", None, []), ("set", None, [])])
+
 class Append(LogCase):
     def setUp(self):
         super().setUp()
@@ -163,7 +177,7 @@ class Append(LogCase):
         self.log.append("ann", "set", ops, {})
         self.log.append("ann", "moved", ops, {}, milestone="M2", to="e2")
         _, first, second = self.log.lines("ann")
-        self.assertEqual(set(first), {"v", "id", "at", "by", "type", "ops"})
+        self.assertEqual(set(first), {"v", "id", "at", "hlc", "by", "type", "ops"})
         self.assertEqual((first["v"], first["id"], first["by"], first["type"], first["ops"]), (1, "ann:1", "ann", "set", ops))
         self.assertRegex(first["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
         self.assertEqual((second["id"], second["type"], second["milestone"], second["to"]), ("ann:2", "moved", "M2", "e2"))
@@ -209,6 +223,121 @@ class Append(LogCase):
             pass
         with self.assertRaises(oplog.LogSkipped):
             oplog.OpLog(os.path.join(self.tmp, "file")).append("ann", "set", [], {})
+
+
+def with_uids(data):
+    data = copy.deepcopy(data)
+    for e in data.get("epics", []):
+        for m in e.get("milestones", []):
+            m["uid"] = f"u-{e['id']}-{m['id']}"
+    return data
+
+
+UID_STATES = {name: with_uids(state) for name, state in SAMPLE_STATES.items()}
+
+
+class UidPaths(unittest.TestCase):
+    def test_patch_of_diff_rebuilds_any_sample_state_with_uids(self):
+        for (an, a), (bn, b) in itertools.permutations(UID_STATES.items(), 2):
+            with self.subTest(before=an, after=bn):
+                self.assertEqual(oplog.patch(copy.deepcopy(a), oplog.diff(a, b)), b)
+
+    def test_a_list_whose_items_all_have_a_uid_is_stepped_by_uid(self):
+        before = {"ms": [{"id": "M1", "uid": "a1", "status": "todo"}]}
+        after = {"ms": [{"id": "M1", "uid": "a1", "status": "done"}, {"id": "M2", "uid": "b2"}]}
+        self.assertEqual(oplog.diff(before, after), [
+            {"path": ["ms", {"uid": "a1"}, "status"], "op": "=", "value": "done"},
+            {"path": ["ms", {"uid": "b2"}], "op": "=", "value": {"id": "M2", "uid": "b2"}}])
+
+    def test_two_milestones_holding_one_id_keep_their_own_paths(self):
+        before = {"ms": [{"id": "M4", "uid": "a"}, {"id": "M4", "uid": "b"}]}
+        after = {"ms": [{"id": "M4", "uid": "a"}, {"id": "M4", "uid": "b", "status": "done"}]}
+        self.assertEqual(oplog.diff(before, after), [{"path": ["ms", {"uid": "b"}, "status"], "op": "=", "value": "done"}])
+        self.assertEqual(oplog.patch(copy.deepcopy(before), oplog.diff(before, after)), after)
+
+    def test_a_mixed_list_keeps_id_steps(self):
+        before = {"ms": [{"id": "M1", "uid": "a1"}, {"id": "M2"}]}
+        after = {"ms": [{"id": "M1", "uid": "a1", "status": "done"}, {"id": "M2"}]}
+        self.assertEqual(oplog.diff(before, after), [{"path": ["ms", {"id": "M1"}, "status"], "op": "=", "value": "done"}])
+
+    def test_an_id_step_line_still_patches_a_list_with_uids(self):
+        state = {"ms": [{"id": "M1", "uid": "a1", "status": "todo"}]}
+        ops = [{"path": ["ms", {"id": "M1"}, "status"], "op": "=", "value": "done"}]
+        self.assertEqual(oplog.patch(state, ops), {"ms": [{"id": "M1", "uid": "a1", "status": "done"}]})
+
+
+def micros(text):
+    return oplog.micros(text)
+
+
+class Clock(LogCase):
+    def setUp(self):
+        super().setUp()
+        self.folder = self.log.folder
+
+    def frozen(self, text):
+        return unittest.mock.patch.object(oplog, "CLOCK", lambda: datetime.fromisoformat(text))
+
+    def test_hlc_is_an_iso_utc_time_with_microseconds(self):
+        with self.frozen("2026-12-08T10:00:00.000001+00:00"):
+            self.log.append("ann", "set", [], {})
+        self.assertEqual([x["hlc"] for x in self.log.lines("ann")],
+                         ["2026-12-08T10:00:00.000001+00:00", "2026-12-08T10:00:00.000002+00:00"])
+
+    def test_hlc_is_above_every_line_on_disk_even_when_the_clock_is_behind(self):
+        with self.frozen("2026-12-08T10:00:00+00:00"):
+            self.log.append("bob", "set", [], {})
+        with self.frozen("2026-12-08T09:00:00+00:00"):
+            self.log.append("ann", "set", [], {})
+        highest = max(micros(x["hlc"]) for x in self.log.lines("bob"))
+        self.assertTrue(all(micros(x["hlc"]) > highest for x in self.log.lines("ann")))
+
+    def test_a_line_without_hlc_is_read_by_its_at(self):
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, "bob.jsonl"), "w") as f:
+            f.write(json.dumps({"v": 1, "id": "bob:3", "at": "2026-12-08T11:00:00+00:00", "by": "bob", "type": "set",
+                                "ops": []}) + "\n")
+        with self.frozen("2026-12-08T09:00:00+00:00"):
+            self.log.append("ann", "set", [], {})
+        self.assertGreater(micros(self.log.lines("ann")[0]["hlc"]), micros("2026-12-08T11:00:00+00:00"))
+
+    def test_a_line_far_in_the_future_never_stops_a_write(self):
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, "bob.jsonl"), "w") as f:
+            f.write(json.dumps({"v": 1, "id": "bob:3", "at": "9999-12-31T23:59:59+00:00", "by": "bob", "type": "set",
+                                "hlc": "9999-12-31T23:59:59.999999+00:00", "ops": []}) + "\n")
+        with self.frozen("2026-12-08T09:00:00+00:00"):
+            self.log.append("ann", "set", [], {})
+        self.assertEqual(len(self.log.lines("ann")), 2)
+
+    def test_a_line_nested_too_deep_to_read_is_skipped(self):
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, "bob.jsonl"), "w") as f:
+            f.write("[" * 100000 + "\n")
+        with open(os.path.join(self.folder, "genesis.json"), "w") as f:
+            f.write("[" * 100000)
+        self.assertEqual((self.log.everyone(), self.log.genesis()), ({"bob": []}, None))
+
+    def test_the_clock_of_an_empty_folder_is_none(self):
+        self.assertIsNone(self.log.clock())
+
+
+class Readers(LogCase):
+    def test_everyone_reads_every_persons_log_and_ignores_genesis(self):
+        self.log.append("ann", "set", [], {})
+        self.log.append("bob", "set", [], {})
+        self.log.write_genesis({"v": 1, "id": "g1", "state": {}})
+        found = self.log.everyone()
+        self.assertEqual(sorted(found), ["ann", "bob"])
+        self.assertEqual([x["id"] for x in found["bob"]], ["bob:0", "bob:1"])
+
+    def test_genesis_reads_back_what_was_written(self):
+        self.assertIsNone(self.log.genesis())
+        self.log.write_genesis({"v": 1, "id": "g1", "state": {"a": 1}})
+        self.assertEqual(self.log.genesis(), {"v": 1, "id": "g1", "state": {"a": 1}})
+
+    def test_everyone_of_a_missing_folder_is_empty(self):
+        self.assertEqual(self.log.everyone(), {})
 
 
 if __name__ == "__main__":

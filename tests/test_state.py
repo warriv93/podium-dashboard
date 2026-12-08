@@ -554,6 +554,54 @@ class OpLogWrites(Run):
         self.assertEqual(p.changes, [])
 
 
+class Uids(OpLogWrites):
+    def make_log_synced(self):
+        for m in self.data["epics"][0]["milestones"]:
+            m["uid"] = "a1b2c3"
+        self.write()
+        oplog.OpLog(os.path.join(self.run_dir, "podium", "log")).write_genesis({"v": 1, "id": "g1", "state": {}})
+
+    def test_a_log_synced_save_gives_a_new_milestone_a_uid_and_its_line_a_uid_path(self):
+        self.make_log_synced()
+        p = state.Podium(self.run_dir)
+        self.assertTrue(p.log_synced())
+        p.epics()[0]["milestones"].append({"id": "M2", "title": "New", "stories": []})
+        p.save()
+        new = self.state()["epics"][0]["milestones"][1]
+        self.assertRegex(new["uid"], r"^[0-9a-f]{12}$")
+        joined, line = self.log()
+        self.assertEqual((joined["type"], joined["genesis"]), ("joined", "g1"))
+        self.assertIn({"path": ["epics", {"id": "e"}, "milestones", {"uid": new["uid"]}], "op": "=", "value": new},
+                      line["ops"])
+
+    def test_a_log_synced_line_names_the_label_its_writer_saw(self):
+        self.make_log_synced()
+        p = state.Podium(self.run_dir)
+        p.epics()[0]["milestones"].append({"id": "M2", "title": "New", "stories": []})
+        p.save()
+        p.epics()[0]["milestones"][1]["title"] = "Renamed"
+        p.save()
+        uid = self.state()["epics"][0]["milestones"][1]["uid"]
+        self.assertEqual(self.log()[-1]["labels"], {uid: "M2"})
+
+    def test_a_legacy_save_writes_the_same_bytes_and_no_uid(self):
+        path = os.path.join(self.run_dir, "podium", "podium.json")
+        p = state.Podium(self.run_dir)
+        self.assertFalse(p.log_synced())
+        p.epics()[0]["milestones"].append({"id": "M2", "title": "New", "stories": []})
+        with unittest.mock.patch.object(state, "NOW", lambda: "2026-01-01T00:00:00+00:00"):
+            p.save()
+        expected = {**self.data, "updatedAt": "2026-01-01T00:00:00+00:00"}
+        expected["epics"][0]["milestones"].append({"id": "M2", "title": "New", "stories": []})
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), (json.dumps(expected, indent=2, ensure_ascii=False) + "\n").encode())
+
+    def test_with_uids_keeps_a_uid_and_asks_make_for_each_missing_one(self):
+        data = {"epics": [{"id": "e", "milestones": [{"id": "M1", "uid": "kept"}, {"id": "M2"}]}]}
+        state.with_uids(data, lambda epic, m: f"{epic}/{m['id']}")
+        self.assertEqual([m["uid"] for m in data["epics"][0]["milestones"]], ["kept", "e/M2"])
+
+
 class CheckoutPath(Run):
     def test_a_checkout_inside_the_run_dir_counts_only_under_repos_or_worktrees(self):
         p = state.Podium(self.run_dir)
@@ -754,6 +802,14 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(self.imports("oplog") & {"state", "sync", "doctor", "renumber", "commands", "pr", "fold"}, set())
         self.assertEqual(self.imports("pr") & {"doctor", "sync"}, set())
         self.assertEqual(self.imports("fold") & {"doctor", "sync", "commands"}, set())
+
+    def test_the_run_fold_sits_below_everything_that_syncs_and_nothing_below_it_imports_it(self):
+        self.assertEqual((self.imports("state") | self.imports("oplog")) & {"logfold"}, set())
+        self.assertEqual(self.imports("logfold") & {"sync", "logsync", "cutover", "legacy", "renumber", "doctor",
+                                                    "commands"}, set())
+        for name in ("logsync", "cutover", "legacy"):
+            with self.subTest(module=name):
+                self.assertEqual(self.imports(name) & {"sync"}, set())
 
 
 if __name__ == "__main__":

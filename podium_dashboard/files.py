@@ -1,12 +1,14 @@
 """The files of a run's `podium/` folder, the one way they are written (whole, through a temp file), and the one way
 the tool runs git on folders a pull may have written."""
 import glob
+import copy
 import json
 import os
 from datetime import datetime, timezone
 
 NOW = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
 SHARED_FILES = ["podium.json", "events.jsonl", "handoffs.json", "stories/**"]
+MACHINE_SYNC_KEYS = ("enabled", "remote", "ref", "include", "exclude")
 MACHINE_FILES = ["cursor.json", "requests.jsonl", "watcher.json", "server.log", "synced.json"]
 EMPTY_WHEN_MISSING = {"handoffs.json": {}, "events.jsonl": "", "requests.jsonl": ""}
 
@@ -34,6 +36,29 @@ def write_atomic(path, content):
     os.replace(tmp, path)
 
 
+def dump(data):
+    """`data` as podium.json's bytes."""
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
+
+
+def comparable(state):
+    """`state` as two machines must agree on it: without `updatedAt`, this machine's own `sync` keys and the
+    orchestrator's `extension`."""
+    out = copy.deepcopy(state)
+    out.pop("updatedAt", None)
+    block = out.get("sync")
+    if isinstance(block, dict):
+        kept = {k: v for k, v in block.items() if k not in MACHINE_SYNC_KEYS}
+        if kept:
+            out["sync"] = kept
+        else:
+            out.pop("sync")
+    orchestrator = out.get("orchestrator")
+    if isinstance(orchestrator, dict):
+        orchestrator.pop("extension", None)
+    return out
+
+
 def records(data):
     """The JSON objects of a JSONL file's bytes, one per line, skipping lines that are no object."""
     found = []
@@ -41,7 +66,7 @@ def records(data):
         line = raw.decode(errors="replace")
         try:
             r = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(r, dict):
             found.append(r)

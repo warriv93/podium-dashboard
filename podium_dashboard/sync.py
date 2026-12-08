@@ -37,27 +37,29 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 
-from podium_dashboard import extension, human, renumber
-from podium_dashboard.files import MACHINE_FILES, SHARED_FILES, git_argv, records, write_atomic
+from podium_dashboard import cutover, extension, human, legacy, logsync, renumber
+from podium_dashboard.files import (MACHINE_FILES, MACHINE_SYNC_KEYS, SHARED_FILES, dump, git_argv, records,
+                                    write_atomic)
 from podium_dashboard.merge import DuplicateIds, rebase
-from podium_dashboard.state import find_milestone, homed_milestones, next_id, person_of, prefix_of, valid_id, watcher_running
+from podium_dashboard.oplog import GENESIS
+from podium_dashboard.state import (find_milestone, homed_milestones, next_id, person_of, prefix_of, tell, valid_id,
+                                    watcher_running)
 
 ALWAYS_MAJOR = {"finding", "finding-resolved", "reviewed"}
 MAJOR = {"status", "grilled", "failed", "landed", "settled", "owner", "moved", "decision", "decision-closed", "added", "removed",
          "renumbered", *ALWAYS_MAJOR}
 MAJOR_PHASES = {"spec", "architecture", "build"}
 REMOTE = "origin"
-MACHINE = ("enabled", "remote", "ref", "include", "exclude")
 LOCAL = [*MACHINE_FILES, "*.tmp", "*.remote", "*.py", "*.pyc", "*.pth", "*.so", "*.dylib", "*.pyd", "repos/**", "worktrees/**", "**/*.logs/**", "*.logs/**",
          "**/__pycache__/**", "__pycache__/**",
-         "log/*.jsonl", "podium/log/*.jsonl"]
+         "log/*.jsonl", "podium/log/*.jsonl", "log/*.before-log-sync", "podium/log/*.before-log-sync"]
 IGNORABLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 APPEND_ONLY = ["events.jsonl", "*.progress"]
 PLANNING_DOCS = ["*.md", "**/*.md", "spec/**", "mock/**", "domain-stories/**"]
 DOCUMENT_KEYS = ("brief", "spec", "archive")
 LISTS = ("include", "exclude")
 CACHE = "~/.podium/sync"
-USAGE = ("sync on [--remote <name or URL>] [--ref <ref>] | off | save [<message>] | pull | status"
+USAGE = ("sync on [--remote <name or URL>] [--ref <ref>] | off | save [<message>] | pull | cutover | status"
          " | defaults [include=<JSON list>] [exclude=<JSON list>]")
 
 
@@ -195,11 +197,21 @@ def machine_defaults():
     return {key: [str(g) for g in data[key]] for key in LISTS if isinstance(data.get(key), list)}
 
 
+def in_podium_dir(p, globs):
+    """`globs` relative to the podium dir as globs relative to the run dir."""
+    prefix = os.path.relpath(p.dir, p.root).replace(os.sep, "/")
+    return [g if prefix == "." else f"{prefix}/{g}" for g in globs]
+
+
 def built_in(p, key):
     if key == "exclude":
         return []
-    prefix = os.path.relpath(p.dir, p.root).replace(os.sep, "/")
-    return [g if prefix == "." else f"{prefix}/{g}" for g in SHARED_FILES] + PLANNING_DOCS
+    return in_podium_dir(p, SHARED_FILES) + PLANNING_DOCS
+
+
+def log_file(p, rel):
+    """Whether the run dir's `rel` is one of the files a log-synced run carries whatever its lists say."""
+    return p.log_synced() and any(glob_pattern(g).fullmatch(rel) for g in in_podium_dir(p, logsync.LOG_FILES))
 
 
 def resolved(p):
@@ -217,10 +229,11 @@ def resolved(p):
 
 
 def includes(p, block=None):
+    logs = in_podium_dir(p, logsync.LOG_FILES) if p.log_synced() else []
     if block is None:
-        return lists(p)["include"]
+        return lists(p)["include"] + logs
     found = block.get("include")
-    return [str(g) for g in found] if isinstance(found, list) else built_in(p, "include")
+    return ([str(g) for g in found] if isinstance(found, list) else built_in(p, "include")) + logs
 
 
 def glob_pattern(pattern):
@@ -236,6 +249,8 @@ def folded(name):
 def local_only(p, rel, block=None):
     """Whether the run dir's `rel` is this machine's alone: LOCAL or the block's exclude, in any case. A pattern with a
     `/` matches the path from the run dir, one without it the file name."""
+    if log_file(p, rel):
+        return False
     patterns = LOCAL + (lists(p)["exclude"] if block is None else [str(g) for g in block.get("exclude") or []])
     rel = folded(rel)
     return any(glob_pattern(folded(pattern)).fullmatch(rel) if "/" in pattern
@@ -340,7 +355,7 @@ def inside(p, full):
 def podium_data(raw):
     try:
         data = json.loads(raw) if raw else {}
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -481,10 +496,6 @@ def synced_files(p, docs=None):
     return sorted(found)
 
 
-def dump(data):
-    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
-
-
 def shared(raw, extension=None):
     """podium.json as it syncs: without this machine's own `sync` keys, with `extension`, when given, as the
     orchestrator's; None when nothing else is in it."""
@@ -495,7 +506,7 @@ def shared(raw, extension=None):
     if not isinstance(data, dict):
         return raw
     block = data.get("sync")
-    kept = {k: v for k, v in block.items() if k not in MACHINE} if isinstance(block, dict) else {}
+    kept = {k: v for k, v in block.items() if k not in MACHINE_SYNC_KEYS} if isinstance(block, dict) else {}
     if kept:
         data["sync"] = kept
     else:
@@ -514,7 +525,7 @@ def with_machine_keys(p, content, joining=False):
     takes the one the save carries: a later pull or merge never changes the code a machine runs."""
     here = p.read()
     block, orchestrator = here.get("sync"), here.get("orchestrator")
-    machine = {k: v for k, v in block.items() if k in MACHINE} if isinstance(block, dict) else {}
+    machine = {k: v for k, v in block.items() if k in MACHINE_SYNC_KEYS} if isinstance(block, dict) else {}
     extension = orchestrator.get("extension") if isinstance(orchestrator, dict) else None
     try:
         data = json.loads(content) if content is not None else None
@@ -523,7 +534,7 @@ def with_machine_keys(p, content, joining=False):
     if not isinstance(data, dict):
         return content
     common = data.get("sync")
-    common = {k: v for k, v in common.items() if k not in MACHINE} if isinstance(common, dict) else {}
+    common = {k: v for k, v in common.items() if k not in MACHINE_SYNC_KEYS} if isinstance(common, dict) else {}
     incoming = data.get("orchestrator")
     refused = not (extension or joining) and isinstance(incoming, dict) and "extension" in incoming
     if not (machine or extension or refused or common != data.get("sync", {})):
@@ -551,6 +562,11 @@ def seeded_extension(p, g, commit):
     return found if isinstance(found, str) and found else None
 
 
+def own_extension(p):
+    orchestrator = p.read().get("orchestrator")
+    return orchestrator.get("extension") if isinstance(orchestrator, dict) else None
+
+
 def state_tree(p, g, seed=None):
     """The tree of this machine's run state, built in a throwaway index; None when there is none. `seed` (default this
     machine's last save) gives the files this machine's lists leave out, as it has them, and the extension its
@@ -565,8 +581,12 @@ def state_tree(p, g, seed=None):
         if rel != podium_json(p):
             paths.append(rel)
             continue
-        with open(p.path, "rb") as f:
-            content = shared(f.read(), seeded_extension(p, g, seed))
+        if p.log_synced():
+            content = shared(logsync.projection(p.oplog.genesis(), p.oplog.everyone()),
+                             seeded_extension(p, g, seed) or own_extension(p))
+        else:
+            with open(p.path, "rb") as f:
+                content = shared(f.read(), seeded_extension(p, g, seed))
         if content is not None:
             rels.append(rel)
             blobs.append(g.blob(content))
@@ -631,7 +651,7 @@ def apply(p, files, gone, joining=False, sha=None):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             write_atomic(path, content)
             p.rewritten[rel] = (here, content)
-            if rel == pj:
+            if rel == pj and not p.log_synced():
                 p.log(podium_data(here), podium_data(content), "pulled", **({"sha": sha} if sha else {}))
 
 
@@ -738,18 +758,6 @@ def flag(p, data, conflicts, unbased):
                     f"{', '.join(f'{rel} (yours in {copy})' for rel, copy in unbased.items())}") if x))
 
 
-def tell(data, name, reason):
-    """Add `reason` to the needsYou of person `name` in podium.json's `data`, after any reason already pending."""
-    person = person_of(data, name)
-    pending = person["needsYou"] if "needsYou" in person else data.get("needsYou")
-    if reason in str(pending.get("reason") if isinstance(pending, dict) else pending):
-        return
-    if isinstance(pending, dict):
-        person["needsYou"] = {**pending, "reason": "; ".join(str(x) for x in (pending.get("reason"), reason) if x)}
-    else:
-        person["needsYou"] = {"reason": f"{pending}; {reason}" if pending else reason}
-
-
 def blank(value):
     return not value or isinstance(value, dict) and all(blank(v) for v in value.values())
 
@@ -803,13 +811,15 @@ def merged(p, g, base, mine, theirs):
     machine's include and exclude lists carry, with the other side's copy beside each conflict; the files to delete). A file the run
     dir holds with content neither `mine` nor the merge has is a conflict too: it stays as it is. So does a progress
     file of this person's milestones, whatever either side has. Without a common save a file both changed is the
-    remote's, with this machine's copy beside it, but for an append-only one, their union. Raises SyncError when the
+    remote's, with this machine's copy beside it, but for an append-only one, their union. A person's log is never
+    deleted: one a side lacks is one an older client does not carry, so the other side's copy stays. Raises SyncError when the
     merged podium.json lacks a milestone of the remote's that neither side deleted (`dropped`)."""
     b, m, t = (g.files(p, c) if c else {} for c in (base, mine, theirs))
     pj, out, conflicts, unbased, kept = podium_json(p), {}, {}, {}, own_progress(p)
     docs = documents(p, podium_data(on_disk(p, pj)), *(podium_data(podium_blob(p, g, x)) for x in (b, m, t)), everyone=True)
+    logs = p.log_synced()
     for rel in sorted(set(m) | set(t), key=lambda x: x != pj):
-        if rel != pj and not carried(p, rel, docs) or kept(rel):
+        if logs and rel == pj or rel != pj and not carried(p, rel, docs) or kept(rel):
             continue
         bs, ms, ts = b.get(rel), m.get(rel), t.get(rel)
         if ms == ts or ts == bs:
@@ -818,6 +828,9 @@ def merged(p, g, base, mine, theirs):
             chosen = ts
         elif not ts:
             chosen = ms
+        elif logs and log_file(p, rel):
+            out[rel] = g.cat(ts) if posixpath.basename(rel) == GENESIS else logsync.merge_log(g.cat(ms), g.cat(ts))
+            continue
         elif base is None and not appended(rel):
             out[rel] = g.cat(ts)
             unbased[rel] = remote_copy(p, rel, g.cat(ms), out)
@@ -843,6 +856,7 @@ def merged(p, g, base, mine, theirs):
         flag(p, data, conflicts, unbased)
         out[pj] = dump(data)
     gone = {rel for rel in set(b) - set(out) - set(conflicts) if carried(p, rel, docs) and not kept(rel)
+            and not log_file(p, rel)
             and on_disk(p, rel) in (None, g.cat(b[rel]), g.cat(m[rel]) if rel in m else None)}
     return out, gone
 
@@ -872,8 +886,9 @@ def adder(p, g, files, mid):
 def heal(p, g, base, remote):
     """Renumber each milestone this machine added since commit `base` under an id the remote's commit added too, to
     the next id free on both sides, and tell its owner: the remote keeps the id. A live one fails the sync, moving
-    nothing, and tells its owner how to free it. Returns [Renumbered]; the caller snapshots the tree again."""
-    if not base:
+    nothing, and tells its owner how to free it. Returns [Renumbered]; the caller snapshots the tree again. A
+    log-synced run settles ids in the fold instead."""
+    if not base or p.log_synced():
         return []
     files = g.files(p, remote)
     theirs = podium_data(podium_blob(p, g, files))
@@ -904,6 +919,11 @@ def renumbered(done):
     return "".join(f" RENUMBERED {r.old} -> {r.new}" for r in done)
 
 
+def settled(p, g, remote):
+    """Whether this machine renumbered a milestone of its own that the fold with the remote's logs relabels."""
+    return p.log_synced() and bool(logsync.settle(p, logsync.ref_logs(p, g, remote)))
+
+
 def merge_into(p, g, head, remote, message, mine=None):
     """Merge the remote's commit into this machine's, `mine` (default `head`) the tree that stands for this machine's
     files: the run dir gets the merged files, the ref a commit with both parents, or, when `head` is None or shares no
@@ -911,9 +931,78 @@ def merge_into(p, g, head, remote, message, mine=None):
     commit."""
     joining = not g.rev(g.ref + "^{commit}")
     base = head and g.merge_base(head, remote)
-    apply(p, *merged(p, g, base, mine or head, remote), joining, sha=remote)
+    take(p, g, base, mine or head, remote, joining)
     tree = state_tree(p, g, remote) or g.out("mktree", input="").strip()
-    return g.commit(tree, [head, remote] if base else [remote], message)
+    return g.commit(tree, [head, remote] if base else [remote], commit_message(p, message))
+
+
+def take(p, g, base, mine, remote, joining):
+    """Write the merge of the remote's commit into the run dir. A log-synced run then logs what an older client
+    changed in it, and rebuilds podium.json from the logs."""
+    out, gone = merged(p, g, base, mine, remote)
+    flagged = podium_data(out.pop(podium_json(p))) if p.log_synced() and podium_json(p) in out else None
+    apply(p, out, gone, joining, sha=remote)
+    if p.log_synced():
+        legacy.absorb(p, g, remote)
+        extension = seeded_extension(p, g, remote)
+        logsync.refold(p, lambda content: with_machine_keys(p, shared(content, extension), joining))
+        if flagged:
+            keep_needs_you(p, flagged)
+
+
+def keep_needs_you(p, flagged):
+    """Log the needsYou the merge `flagged` in podium.json's data, which the refold rebuilt without it."""
+    p.refresh()
+    wanted = person_of(flagged, p.me).get("needsYou")
+    if wanted and person_of(p.data, p.me).get("needsYou") != wanted:
+        person_of(p.data, p.me)["needsYou"] = wanted
+        p.save()
+
+
+def commit_message(p, message):
+    """A log-synced machine's commits say so in a trailer, so another one knows which tips an older client made."""
+    return f"{message}\n\n{legacy.TRAILER}" if p.log_synced() else message
+
+
+def remote_genesis(p, g, commit):
+    """The genesis.json record `commit` carries, None when it carries none."""
+    sha = commit and g.rev(f"{commit}:{posixpath.join(posixpath.dirname(podium_json(p)), 'log', GENESIS)}")
+    found = podium_data(g.cat(sha)) if sha else None
+    return found or None
+
+
+def cut_over(p, g, remote, start):
+    """After a legacy run's merge with the remote's commit, make it log-synced when the remote is or `start` asks:
+    join the remote's genesis, or start the log when it has none. Whether the run is log-synced now."""
+    genesis = remote_genesis(p, g, remote)
+    if genesis is None:
+        if start:
+            cutover.start(p, remote)
+        return start
+    cutover.set_aside_legacy_log(p)
+    p.oplog.write_genesis(genesis)
+    logs = {rel: g.cat(sha) for rel, sha in g.files(p, remote).items() if log_file(p, rel)}
+    own = os.path.relpath(p.oplog.path(p.me), p.root).replace(os.sep, "/")
+    if own in logs:
+        logs[own] = logsync.merge_log(on_disk(p, own) or b"", logs[own])
+    apply(p, logs, set())
+    cutover.join(p, genesis)
+    return True
+
+
+def follow_genesis(p, g, remote):
+    """Follow how the remote syncs: join its genesis again when it replaced the one this machine started, and sync
+    the legacy way when a run never synced meets a remote synced without one. Whether it changed anything."""
+    if not (remote and p.log_synced()):
+        return False
+    theirs = remote_genesis(p, g, remote)
+    if theirs is None and not g.rev(g.ref + "^{commit}"):
+        cutover.leave(p)
+    elif theirs and theirs != p.oplog.genesis():
+        cutover.rejoin(p, theirs)
+    else:
+        return False
+    return True
 
 
 def is_major(p, event):
@@ -952,7 +1041,7 @@ def describe(event):
     return " ".join(str(x) for x in (where, event.get("type"), what) if x)
 
 
-def save(p, message="save"):
+def save(p, message="save", start_log=False):
     """Commit the run state onto the sync ref and push it. One line: SAVED <sha> <message>[ (not pushed: <why>)],
     UNCHANGED, BEHIND (the remote has newer saves and this machine nothing new: pull), FAILED <why>, or OFF."""
     if not enabled(p):
@@ -961,38 +1050,45 @@ def save(p, message="save"):
     if not g:
         return f"OFF ({why})"
     try:
-        out = _save(p, g, message or "save")
-    except SyncError as e:
+        out = _save(p, g, message or "save", start_log)
+    except (SyncError, renumber.Refused) as e:
         return f"FAILED {e}"
     remember(p, g)
     return out
 
 
-def _save(p, g, message):
+def _save(p, g, message, start_log=False):
     err, head, merged_here, healed = None, None, False, []
     for _ in range(3):
         remote, err = g.remote_tip()
         with p.locked():
+            follow_genesis(p, g, remote)
+            legacy_run = not p.log_synced()
+            starting = legacy_run and start_log
             seed_ref(p, g)
             widen(p, g)
             local, tree = g.rev(g.ref + "^{commit}"), state_tree(p, g)
             if not tree:
                 return "UNCHANGED"
-            if remote and tree == g.tree_of(remote) and (not local or g.ancestor(local, remote)):
+            if remote and tree == g.tree_of(remote) and (not local or g.ancestor(local, remote)) and not starting:
                 if remote != local:
                     g.update_ref(remote, local)
                 return "UNCHANGED"
             if remote and local and not g.ancestor(remote, local):
                 now = heal(p, g, g.merge_base(local, remote), remote)
                 healed += now
-                tree = state_tree(p, g) if now else tree
-            head = local if tree == g.tree_of(local) else g.commit(tree, [local] if local else [], f"podium: {message}")
+                tree = state_tree(p, g) if now or settled(p, g, remote) else tree
+            head = local if tree == g.tree_of(local) else g.commit(tree, [local] if local else [],
+                                                                   commit_message(p, f"podium: {message}"))
             if remote and not g.ancestor(remote, head):
                 if g.ancestor(head, remote):
                     return "BEHIND"
                 head, merged_here = merge_into(p, g, head, remote, f"podium: {message}"), True
             if head != local:
                 g.update_ref(head, local)
+            if legacy_run and cut_over(p, g, remote, start_log):
+                head, cut = g.commit(state_tree(p, g), [head], commit_message(p, f"podium: {message}")), head
+                g.update_ref(head, cut)
         if merged_here:
             p.refresh()
             p.opened = p.base
@@ -1021,7 +1117,7 @@ def pull(p, from_watcher=False):
         return f"OFF ({why})"
     try:
         out = _pull(p, g, from_watcher)
-    except SyncError as e:
+    except (SyncError, renumber.Refused) as e:
         return f"FAILED {e}"
     remember(p, g)
     if out.startswith("PULLED"):
@@ -1050,16 +1146,21 @@ def _pull(p, g, from_watcher):
             return "UP-TO-DATE"
         if not from_watcher and watcher_running(p.dir):
             return "KEPT the watcher is running"
+        if follow_genesis(p, g, remote) and tree:
+            tree = state_tree(p, g)
+        legacy_run = not p.log_synced()
         healed = heal(p, g, g.merge_base(local, remote), remote) if local and tree else []
-        tree = state_tree(p, g) if healed else tree
+        tree = state_tree(p, g) if healed or local and tree and settled(p, g, remote) else tree
         if tree and not local:
             head = merge_into(p, g, None, remote, "podium: merge", tree)
         elif local and not g.ancestor(local, remote):
             head = merge_into(p, g, local, remote, "podium: merge", tree)
         else:
-            apply(p, *merged(p, g, local, tree or local, remote), not local, sha=remote)
+            take(p, g, local, tree or local, remote, not local)
             head = remote
         g.update_ref(head, local)
+        if legacy_run:
+            cut_over(p, g, remote, False)
     return f"PULLED {head[:7]}{renumbered(healed)}"
 
 
@@ -1137,6 +1238,9 @@ def cmd_sync(p, args):
         print(save(p, " ".join(rest) or "save"))
     elif verb == "pull" and not rest:
         print(pull(p))
+    elif verb == "cutover" and not rest:
+        pulled = pull(p)
+        print(pulled if pulled.startswith("FAILED") else save(p, "cutover", start_log=True))
     elif verb == "status" and not rest:
         print(status(p))
         print(sources(p))
