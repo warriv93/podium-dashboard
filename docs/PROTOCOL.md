@@ -93,6 +93,36 @@ FOLD-DRIFT <path>                 one per path where the fold and podium.json di
 FOLD-NO-LOG                       no log yet: your next save starts it
 ```
 
+`podium undo [<N> | <ref>...] [--force]` takes back your last change, your last N, or the lines named, without rewriting any log. A ref is `<id>@<hlc>`, or the bare `<id>` when only one line holds it. Under the run lock it reads the fold just before and just after each line (in a log-synced run everyone's lines through the run's fold, so its claim and label rules hold; otherwise your own log), and appends one `reverted` line with the ops that set each changed path back, or delete what the line added. Nothing the fold check leaves out (`updatedAt`, the machine's `sync` keys, `orchestrator.extension`) is ever set back. Undoing a `reverted` line redoes what it took back; `undo <N>` skips `reverted` lines, the lines they took back and lines that only stamped `updatedAt` or machine keys. In a synced run it pulls first, so a colleague's later change counts. It prints one line per line taken back:
+
+```
+REVERTED <id>@<hlc>
+```
+
+and otherwise exits 1, writing nothing, with every reason on stderr:
+
+```
+NOT YOURS <ref> by <person>               another person's line; --force takes it back, appends their name to the reverted event's authors and tells them in needsYou
+CONFLICT <path> changed by <ref>          a later line changed the path, such as epics/e/milestones/M4/phase; --force sets it back anyway
+NOT UNDOABLE <ref> <type>                 a genesis, snapshot, pulled or joined line
+NOT UNDOABLE <ref> reverted by <ref>      already taken back: undo that reverted line instead
+AMBIGUOUS <id>: <ref>, <ref>              one person's two machines both wrote the id; name one by its hlc
+NO SUCH LINE <ref>
+NOTHING TO UNDO
+```
+
+`podium history [<N>]` lists the last N lines (default 20), oldest first, in the order undo reads them: one line each, `<ref> <at> <by> <type> <paths…>`, each path the line changed as `epics/e/milestones/M4/phase`, and ` reverted by <ref>` on a line a `reverted` line still in force took back. It writes nothing.
+
+`podium replay --until <ref|time>` shows the run's state at a point: the line a ref names (the run's genesis id in a log-synced run), or the last line in that order whose `hlc` (else `at`) is at or before an ISO time. It folds as undo does and writes nothing:
+
+```
+AT <ref> <at>
+DIFF <path>                               up to 20, each a path where the point differs from now
+<n> paths differ
+```
+
+`--out <dir>` writes the state at the point as `<dir>/podium/podium.json`, without a `sync` block and without a `log/`, so the copy is neither synced nor log-synced and `podium --dir <dir>` reads it as a run of its own; it makes `<dir>/podium` itself, so one already there exits 1 with `EXISTS <dir>/podium`. `--restore [--force]` pulls first in a synced run, then sets the run back to the point under the run lock, with one `restored` line naming `until` and the lines it went `over`, a `restored` event, and `RESTORED <ref>`; like undo it never sets back `updatedAt` or the machine's `sync` keys, and a later line of another person's exits 1, writing nothing, with `NOT YOURS <ref> by <person>` per line (`NOT YOURS <ref> pulled` for a `pulled` line, which carries colleagues' changes in a run that isn't log-synced), unless `--force`, which names them in the event's `authors` and tells them in needsYou. `--out` and `--restore` together exit 1 with the usage. A ref no line holds, or a time before the first line, exits 1 with `NO SUCH POINT <x>`; a bare id two lines hold with `AMBIGUOUS <id>: <ref>, <ref>`.
+
 `podium doctor --fold --fix` appends one `snapshot` line however many paths drifted and prints `FIXED fold snapshot` once, or `LEFT FOLD-NO-LOG: <why>`, `LEFT fold snapshot: LOG SKIPPED <why>`, or `FOLD OK …` when nothing drifted. It writes only the log.
 
 ## HTTP API

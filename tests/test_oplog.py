@@ -266,6 +266,35 @@ class UidPaths(unittest.TestCase):
         self.assertEqual(oplog.patch(state, ops), {"ms": [{"id": "M1", "uid": "a1", "status": "done"}]})
 
 
+class ValueAt(unittest.TestCase):
+    STATE = {"epics": [{"id": "e", "milestones": [{"id": "M1", "uid": "u1", "phase": "spec", "note": None}]}]}
+
+    def test_a_key_path_reads_the_value_and_says_it_is_there(self):
+        self.assertEqual(oplog.value_at(self.STATE, ["epics"]), (True, self.STATE["epics"]))
+
+    def test_id_and_uid_steps_reach_the_same_field(self):
+        for step in ({"id": "M1"}, {"uid": "u1"}):
+            with self.subTest(step=step):
+                self.assertEqual(oplog.value_at(self.STATE, ["epics", {"id": "e"}, "milestones", step, "phase"]),
+                                 (True, "spec"))
+
+    def test_an_item_step_reads_the_whole_item(self):
+        self.assertEqual(oplog.value_at(self.STATE, ["epics", {"id": "e"}, "milestones", {"uid": "u1"}])[1]["id"], "M1")
+
+    def test_a_null_value_is_found(self):
+        self.assertEqual(oplog.value_at(self.STATE, ["epics", {"id": "e"}, "milestones", {"id": "M1"}, "note"]),
+                         (True, None))
+
+    def test_a_missing_item_or_key_is_not_found(self):
+        for path in (["epics", {"id": "e"}, "milestones", {"uid": "u9"}, "phase"], ["epics", {"id": "x"}],
+                     ["epics", {"id": "e"}, "milestones", {"id": "M1"}, "owner"], ["nothing"], ["epics", "e"]):
+            with self.subTest(path=path):
+                self.assertEqual(oplog.value_at(self.STATE, path), (False, None))
+
+    def test_the_empty_path_is_the_whole_state(self):
+        self.assertEqual(oplog.value_at(self.STATE, []), (True, self.STATE))
+
+
 def micros(text):
     return oplog.micros(text)
 

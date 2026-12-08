@@ -113,6 +113,20 @@ def holder_of(state, steps, make=False):
     return holder if isinstance(holder, (dict, list)) else None
 
 
+def value_at(state, path):
+    """(whether `path` names something in `state`, its value there, else None)."""
+    if not path:
+        return True, state
+    *steps, last = path
+    holder = holder_of(state, steps)
+    if holder is None or isinstance(holder, list) is not isinstance(last, dict):
+        return False, None
+    key = at(holder, last)
+    if key is None or (isinstance(holder, dict) and key not in holder):
+        return False, None
+    return True, holder[key]
+
+
 def patch(state, ops):
     """`state` with `ops` applied in order; it changes `state` in place and returns it. An op under a path `state`
     lacks is skipped, so a log that missed a write still folds and the difference shows as drift, but for a set, which

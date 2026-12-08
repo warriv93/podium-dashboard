@@ -47,6 +47,9 @@ To start your own run, `podium init --name my-tool --command /my-tool --extensio
 | `get <target>` | a project, epic, milestone or story as JSON |
 | `set <target> key=value ... [--event TYPE ...]` | change fields, append an event; `batch` does several in one write |
 | `pr <milestone> [<repo>] <number\|url> <state> [--force]` | record a milestone's PR and its `pr` event in one write |
+| `undo [<N> \| <ref>...] [--force]` | take back your last change, several, or named op log lines with one `reverted` line; another person's line or a path changed since needs `--force` |
+| `history [<N>]` | the op log's last lines, oldest first, each with the paths it changed and who took it back |
+| `replay --until <ref\|time> [--out <dir> \| --restore [--force]]` | the run's state at a point: what differs from now, a copy of it as a run of its own, or the run set back to it with one `restored` line |
 | `doctor [--fold] [--fix]` | what is broken in the run, and `--fix` heals what needs no person; `--fold` checks your op log, `podium/log/<you>.jsonl`, rebuilds `podium.json` |
 | `ready [--milestone ID]` | ids of the stories whose dependencies are done |
 | `next-id [--prefix M]` | the next milestone id no epic holds, research `R<n>` ids included; a `set` that would hold one id twice is refused |

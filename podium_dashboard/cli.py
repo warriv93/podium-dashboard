@@ -94,6 +94,35 @@ COMMANDS
         destination, or a live milestone: one with a repos/<id>/ folder or a
         story's progress file; --force passes only a done milestone's
         progress files.
+    undo [<N> | <ref>...] [--force]
+        Take back your last change, your last N, or the lines named by ref
+        (`<id>@<hlc>`, or `<id>` when one line holds it), newest first, by
+        appending one `reverted` line of the ops that set back what each
+        changed; the log is never rewritten. Prints `REVERTED <ref>` per line.
+        Undoing a `reverted` line redoes it; N skips them and the lines they
+        took back. Exits 1 and writes nothing, printing every reason: NOT
+        YOURS <ref> by <person>, CONFLICT <path> changed by <ref> (a later
+        line changed it), NOT UNDOABLE <ref> <type> (genesis, snapshot,
+        pulled, joined, or already taken back), AMBIGUOUS <id>: <ref>, ...,
+        NO SUCH LINE <ref> or NOTHING TO UNDO. --force takes back another
+        person's line, telling them in needsYou, and sets back a conflicting
+        path anyway. updatedAt and this machine's sync keys are never set back.
+    history [<N>]
+        The last N op log lines (default 20), oldest first, in the order undo
+        and replay read them: `<ref> <at> <by> <type> <paths...>`, a path as
+        `epics/<epic>/milestones/<id>/phase`, and ` reverted by <ref>` on a
+        line taken back. Read-only.
+    replay --until <ref|time> [--out <dir> | --restore [--force]]
+        The run's state at a point: the line a ref names, or the last line
+        whose hlc (else at) is at or before an ISO time. Prints `AT <ref> <at>`,
+        up to 20 `DIFF <path>` lines where it differs from now, and `<n> paths
+        differ`; writes nothing. --out writes that state as
+        <dir>/podium/podium.json, without sync or a log, and exits 1 with
+        `EXISTS <path>` rather than overwrite. --restore sets the run back to
+        it with one `restored` line of ops, printing `RESTORED <ref>`; a later
+        line of another person's exits 1 with `NOT YOURS <ref> by <person>`
+        per line, unless --force, which tells them in needsYou. A point no
+        line names exits 1 with `NO SUCH POINT <x>`.
     ready [--milestone ID]
         The active (or named) milestone's ready story ids, space-separated. A story
         the user handed off to a session of their own (handoffs.json) is never ready.
@@ -305,7 +334,7 @@ import os
 import sys
 
 from podium_dashboard import (__version__, allocate, artifact, decisions, doctor, extension, findings, ports, pr, renumber,
-                              sync, tokens, update)
+                              replay, sync, tokens, undo, update)
 from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, cmd_claim, cmd_get, cmd_hours, cmd_human,
                                        cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
                                        cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
@@ -314,7 +343,8 @@ from podium_dashboard.state import Ambiguous, NotFound, Podium, find_run
 
 COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_batch, "ready": cmd_ready,
             "next-id": cmd_next_id, "add": allocate.cmd_add, "doctor": doctor.cmd_doctor, "rm": renumber.cmd_rm,
-            "renumber": renumber.cmd_renumber, "pr": pr.cmd_pr,
+            "renumber": renumber.cmd_renumber, "pr": pr.cmd_pr, "undo": undo.cmd_undo,
+            "history": replay.cmd_history, "replay": replay.cmd_replay,
             "ls": cmd_ls, "human": cmd_human, "hours": cmd_hours, "assume": cmd_assume, "assumptions": cmd_assumptions,
             "settle": cmd_settle, "move": cmd_move, "log": cmd_log, "requests": cmd_requests, "init": cmd_init,
             "sync": sync.cmd_sync, "whoami": cmd_whoami, "claim": cmd_claim, "release": cmd_release,

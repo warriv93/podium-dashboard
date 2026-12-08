@@ -134,6 +134,19 @@ class UntilAndSkip(unittest.TestCase):
         stop = logfold.key(self.LOGS["ann"][1])
         self.assertEqual(marks(logfold.fold_run(GENESIS, self.LOGS, until=stop).state), ["ann:2"])
 
+    def test_until_a_key_tells_apart_one_persons_two_machines_writing_one_id(self):
+        first, second = mark("ann", 2, 2), mark("ann", 2, 3)
+        second["ops"][0]["path"][1] = {"id": "ann:2b"}
+        second["ops"][0]["value"] = {"id": "ann:2b"}
+        logs = {"ann": [joined("ann", 1, 0), first, second, mark("ann", 3, 4)]}
+        self.assertEqual(marks(logfold.fold_run(GENESIS, logs, until=logfold.key(first)).state), ["ann:2"])
+        self.assertEqual(marks(logfold.fold_run(GENESIS, logs, until=logfold.key(second)).state), ["ann:2", "ann:2b"])
+
+    def test_until_a_key_stops_between_two_peoples_lines_at_one_microsecond(self):
+        logs = {"ann": [joined("ann", 1, 0), mark("ann", 2, 2)], "bob": [joined("bob", 1, 0), mark("bob", 2, 2)]}
+        stop = logfold.key(logs["ann"][1])
+        self.assertEqual(marks(logfold.fold_run(GENESIS, logs, until=stop).state), ["ann:2"])
+
     def test_skip_leaves_those_lines_out(self):
         self.assertEqual(marks(logfold.fold_run(GENESIS, self.LOGS, skip={"ann:2"}).state), ["bob:2", "ann:3"])
 

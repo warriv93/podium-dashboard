@@ -8,8 +8,8 @@ import copy
 from dataclasses import dataclass, field
 from typing import Any, List, Optional, Tuple
 
-from podium_dashboard.files import comparable  # noqa: F401
-from podium_dashboard.oplog import VERSION, holder_of, key, micros, patch
+from podium_dashboard.files import MACHINE_PATHS, comparable  # noqa: F401
+from podium_dashboard.oplog import VERSION, holder_of, key, micros, patch, value_at
 from podium_dashboard.state import homed_milestones, next_id, prefix_of
 
 OUTSIDE = {"genesis", "snapshot", "pulled"}
@@ -149,14 +149,8 @@ def claims(state, line):
     if line.get("type") != "claimed":
         return True
     allowed = [line.get("from") or None, line.get("owner") or None]
-    return all((value_at(state, op["path"]) or None) in allowed
+    return all((value_at(state, op["path"])[1] or None) in allowed
                for op in line.get("ops", []) if op.get("path", [])[-1:] == ["owner"])
-
-
-def value_at(state, path):
-    *steps, last = path
-    holder = holder_of(state, steps)
-    return holder.get(last) if isinstance(holder, dict) and not isinstance(last, dict) else None
 
 
 def labels(state, history):

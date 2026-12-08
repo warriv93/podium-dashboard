@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 NOW = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
 SHARED_FILES = ["podium.json", "events.jsonl", "handoffs.json", "stories/**"]
 MACHINE_SYNC_KEYS = ("enabled", "remote", "ref", "include", "exclude")
+MACHINE_PATHS = (("updatedAt",), ("orchestrator", "extension"), *(("sync", k) for k in MACHINE_SYNC_KEYS))
 MACHINE_FILES = ["cursor.json", "requests.jsonl", "watcher.json", "server.log", "synced.json"]
 EMPTY_WHEN_MISSING = {"handoffs.json": {}, "events.jsonl": "", "requests.jsonl": ""}
 
@@ -45,17 +46,14 @@ def comparable(state):
     """`state` as two machines must agree on it: without `updatedAt`, this machine's own `sync` keys and the
     orchestrator's `extension`."""
     out = copy.deepcopy(state)
-    out.pop("updatedAt", None)
-    block = out.get("sync")
-    if isinstance(block, dict):
-        kept = {k: v for k, v in block.items() if k not in MACHINE_SYNC_KEYS}
-        if kept:
-            out["sync"] = kept
-        else:
-            out.pop("sync")
-    orchestrator = out.get("orchestrator")
-    if isinstance(orchestrator, dict):
-        orchestrator.pop("extension", None)
+    for *steps, last in MACHINE_PATHS:
+        holder = out
+        for step in steps:
+            holder = holder.get(step) if isinstance(holder, dict) else None
+        if isinstance(holder, dict):
+            holder.pop(last, None)
+    if out.get("sync") == {}:
+        out.pop("sync")
     return out
 
 
