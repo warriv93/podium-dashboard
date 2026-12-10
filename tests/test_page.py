@@ -633,9 +633,9 @@ class HostileRun(unittest.TestCase):
 
     def test_confirm_all_sits_in_the_decided_heading_and_shows_while_collapsed(self):
         decided = self.panel(self.panels()[0], "assumed")
-        head = re.search(r'<div class="phead" data-panel="assumed">(.*?)</div>', decided, re.S).group(1)
+        head = re.search(r'<div class="phead" data-panel="assumed" title="[^"]*">(.*?)</div>', decided, re.S).group(1)
         self.assertIn("Decided while you were away · 2 to settle", head)
-        self.assertRegex(head, r'<span class="pend"><button class="btn confirm-all" data-settle="confirm" data-id="all">Confirm all 2</button><button class="chev" data-panel="assumed"')
+        self.assertRegex(head, r'<span class="pend"><button class="btn confirm-all" data-settle="confirm" data-id="all" title="Keep every choice the orchestrator made">Confirm all 2</button><button class="chev" data-panel="assumed"')
 
     def test_a_panel_opens_on_its_toggle_and_stays_open_across_a_re_render(self):
         for kind, body in (("idle", 'data-open="M2"'), ("assumed", "Confirm or reverse each")):
@@ -750,7 +750,7 @@ class HostileRun(unittest.TestCase):
         """The Filter pull-down as the last render put it: its label, aria-expanded, and each box as (key, label, checked, disabled)."""
         html = [h for h in self.html if "data-state-menu" in h][-1]
         button = re.search(r'<button class="share ?(?:on)?" data-state-menu aria-expanded="(\w+)"[^>]*>(.*?)</button>', html)
-        boxes = re.findall(r'<label><input type="checkbox" data-state-show="(\w+)"( checked)?( disabled)?>(.*?)(?:<small>.*?</small>)?</label>', html)
+        boxes = re.findall(r'<label title="[^"]*"><input type="checkbox" data-state-show="(\w+)"( checked)?( disabled)?>(.*?)(?:<small>.*?</small>)?</label>', html)
         return button.group(2), button.group(1), [(key, re.sub(r"<[^>]+>", "", label), bool(on), bool(off)) for key, on, off, label in boxes]
 
     @staticmethod
@@ -770,7 +770,7 @@ class HostileRun(unittest.TestCase):
                                                                  ("nice", "Nice to have", True, False), ("paused", "Later", True, False),
                                                                  ("closed", "Closed", False, False), ("finished", "Finished", True, False)]))
         menu = [h for h in self.html if "data-state-menu" in h][-1]
-        self.assertIn('data-state-show="must" checked><span class="prio must" title="Must have"><b>★</b>Must</span>', menu)
+        self.assertIn('data-state-show="must" checked><span class="prio must"><b>★</b>Must</span>', menu)
         for key, badge in (("paused", "later"), ("closed", "dropped"), ("finished", "done")):
             self.assertRegex(menu, f'data-state-show="{key}"[^>]*><span class="badge {badge}">')
 
@@ -907,7 +907,7 @@ class HostileRun(unittest.TestCase):
         """The Sort pull-down as the last render put it: its label, aria-expanded, and each row as (key, label, checked)."""
         html = [h for h in self.html if "data-sort-menu" in h][-1]
         button = re.search(r'<button class="share ?(?:on)?" data-sort-menu aria-expanded="(\w+)"[^>]*>(.*?)</button>', html)
-        rows = re.findall(r'<label><input type="radio" name="podium-sort" data-sort="(\w+)"( checked)?><b class="tick">(?:✓)?</b>(.*?)<small>', html)
+        rows = re.findall(r'<label title="[^"]*"><input type="radio" name="podium-sort" data-sort="(\w+)"( checked)?><b class="tick">(?:✓)?</b>(.*?)<small>', html)
         return button.group(2), button.group(1), [(key, label, bool(on)) for key, on, label in rows]
 
     def test_a_sort_pull_down_sits_before_state_and_keeps_run_order_by_default(self):
@@ -1213,7 +1213,7 @@ class HostileRun(unittest.TestCase):
 
     def test_collapse_has_its_own_corner_of_the_open_cards_head_so_no_button_lands_on_it(self):
         maps, _ = self.maps(probe='expand("M2")')
-        self.assertIn('<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid">', self.open_card(maps[-1]))
+        self.assertIn('<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true" title="Fold M2 back to its card">▾ Collapse</button><span class="fid">', self.open_card(maps[-1]))
         css = open(PAGE).read()
         self.assertIn(".ohead { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 6px 14px; align-items: start; container-type: inline-size; }", css)
         self.assertIn(".ohead > .ocollapse { grid-column: 2; grid-row: 1; justify-self: end; }", css)
@@ -1224,7 +1224,7 @@ class HostileRun(unittest.TestCase):
     def test_the_open_card_has_a_collapse_button_and_a_title_that_opens_the_milestone_sheet(self):
         maps, _ = self.maps(probe='expand("M2")')
         card = self.open_card(maps[-1])
-        self.assertIn('<button class="ocollapse" data-collapse aria-expanded="true">', card)
+        self.assertIn('<button class="ocollapse" data-collapse aria-expanded="true" title="Fold M2 back to its card">', card)
         self.assertRegex(card, r'<span class="title otitle" data-open="M2"[^>]*>second</span>')
         self.assertLess(card.index("data-collapse"), card.index('class="title otitle"'), "Collapse sits in the top row, before the title")
         self.assertNotIn("data-collapse", card[card.index('class="oside"'):])
@@ -1242,8 +1242,8 @@ class HostileRun(unittest.TestCase):
     def test_must_and_should_have_milestones_show_their_pill_after_the_id_and_the_rest_none(self):
         maps, _ = self.maps(self.priority_run())
         cards = {re.search(r'data-id="([^"]*)"', c).group(1): c for c in re.split(r'(?=<div class="fms )', maps[0])[1:]}
-        self.assertIn('<span class="sid" data-open="M2">M2</span><span class="prio must" title="Must have"><b>★</b>Must</span>', cards["M2"])
-        self.assertIn('<span class="sid" data-open="M3">M3</span><span class="prio should" title="Should have"><b>★</b>Should</span>', cards["M3"])
+        self.assertIn('<span class="sid" data-open="M2" title="Open M2&#39;s details">M2</span><span class="prio must" title="Must have"><b>★</b>Must</span>', cards["M2"])
+        self.assertIn('<span class="sid" data-open="M3" title="Open M3&#39;s details">M3</span><span class="prio should" title="Should have"><b>★</b>Should</span>', cards["M3"])
         self.assertNotIn('class="prio', cards["M1"])
         self.assertNotIn("data-prio", maps[0])
 
@@ -1323,7 +1323,7 @@ class HostileRun(unittest.TestCase):
         w = self.wrap(2026, 11, 18)
         self.assertIn('<b>Quest wrap-up</b> · last week, 4 days left', w)
         rows = dict(re.findall(r'<div class="qw-row"><span class="qw-k">(?:<button[^>]*>)?([^<]*)(?:</button>)?</span><span class="qw-v">(.*?)</span></div>', w))
-        chips = lambda k: re.findall(r'<span class="wchip [a-z]*" data-reveal="(M\d)"><b>M\d</b> ([^<]*)</span>', rows[k])
+        chips = lambda k: re.findall(r'<span class="wchip [a-z]*" data-reveal="(M\d)" title="[^"]*"><b>M\d</b> ([^<]*)</span>', rows[k])
         self.assertEqual(chips("Landed"), [("M1", "Login"), ("M2", "Pay"), ("M4", "Badge"), ("M7", "Confetti")])
         self.assertEqual(chips("Still open"), [("M3", "Receipt"), ("M5", "Theme")])
         self.assertEqual(chips("Moved"), [("M6", "Old flow")])
@@ -1345,20 +1345,20 @@ class HostileRun(unittest.TestCase):
 
     def test_the_landed_row_starts_folded_to_its_count_behind_an_arrow(self):
         folded = self.wrap(2026, 11, 18, landed_open=False)
-        self.assertIn('<button class="qw-fold" data-wrap-landed aria-expanded="false">Landed</button>', folded)
+        self.assertIn('<button class="qw-fold" data-wrap-landed aria-expanded="false" title="List the landed milestones">Landed</button>', folded)
         self.assertIn('<span class="qw-folded">4 milestones</span>', folded)
         self.assertNotIn('data-reveal="M1"', folded)
         self.assertIn('data-reveal="M3"', folded)
-        self.assertIn('aria-expanded="true">Landed</button>', self.wrap(2026, 11, 18))
+        self.assertIn('aria-expanded="true" title="Fold the landed milestones into a count">Landed</button>', self.wrap(2026, 11, 18))
         self.maps(probe="S.wrapLanded")
         self.assertFalse(self.probe())
 
     def test_the_wrap_up_chips_carry_the_milestone_status_like_the_map(self):
         w = self.wrap(2026, 11, 18)
-        self.assertIn('<span class="wchip done" data-reveal="M1">', w)
-        self.assertIn('<span class="wchip working" data-reveal="M3">', w)
-        self.assertIn('<span class="wchip todo" data-reveal="M5">', w)
-        self.assertIn('<span class="wchip moved" data-reveal="M6">', w)
+        self.assertIn('<span class="wchip done" data-reveal="M1" title="Show M1 on the map">', w)
+        self.assertIn('<span class="wchip working" data-reveal="M3" title="Show M3 on the map">', w)
+        self.assertIn('<span class="wchip todo" data-reveal="M5" title="Show M5 on the map">', w)
+        self.assertIn('<span class="wchip moved" data-reveal="M6" title="Show M6 on the map">', w)
 
     def test_opening_the_landed_row_is_kept_for_the_run(self):
         page = open(PAGE).read()
@@ -1367,7 +1367,7 @@ class HostileRun(unittest.TestCase):
 
     def test_the_activity_button_carries_an_arrow_that_turns_when_open(self):
         page = open(PAGE).read()
-        self.assertRegex(page, r'<button class="icon-btn" id="feed-toggle"><svg class="chev"')
+        self.assertRegex(page, r'<button class="icon-btn" id="feed-toggle" title="[^"]*"><svg class="chev"')
         self.assertIn('#feed-toggle[aria-pressed="true"] .chev { transform: rotate(180deg); }', page)
 
     HOSTILE_ITEM = {"id": X, "bucket": X, "role": X, "head": X, "why": X, "isNew": True, "risk": {"level": X, "text": X}}
@@ -1461,7 +1461,7 @@ class HostileRun(unittest.TestCase):
         self.assertEqual(self.details("S.reportAllOpen = true").count('<div class="rp-desc why">'), 1)
 
     def test_each_section_ends_in_a_ghost_row_that_adds_an_empty_row_open_for_editing(self):
-        self.assertIn('<button class="rp-add" data-report-add="tiers/must"><span>+</span>Add a row</button>', self.tier([]))
+        self.assertIn('<button class="rp-add" data-report-add="tiers/must" title="Add a row here"><span>+</span>Add a row</button>', self.tier([]))
         draft = {"name": "n", "kind": "sync", "tiers": {"must": [{"bucket": "done", "head": "h"}]}, "moved": [{"head": "m"}], "apps": {"items": []}}
         self.maps(probe=f'''(() => {{ S.report = {{ draft: {json.dumps(draft)} }}; addRow("tiers/must"); addRow("tiers/nice"); addRow("moved"); addRow("apps/items");
             addRow("__proto__/x"); addRow("banner"); const d = S.report.draft;
@@ -1503,7 +1503,7 @@ class HostileRun(unittest.TestCase):
         self.assertEqual(re.findall(r'<div class="rp-sub tier">([^<]*)<span>(\d+)</span></div>', delivered), [("★ Must have", "1"), ("☆ Should have", "1")])
         self.assertNotIn("rp-riskline", delivered)
         self.assertIn('<b class="blocks">Blocks a launch step:</b> m-open', page.split('rp-title open')[1])
-        self.assertIn('<button data-report-add="tiers/must" data-report-with="bucket:open">Must have</button>', page)
+        self.assertIn('<button data-report-add="tiers/must" data-report-with="bucket:open" title="Add a row to Must have">Must have</button>', page)
         self.assertEqual(self.structured(structure=X), page)
 
     def test_the_report_lists_by_priority_or_by_target_group_when_picked(self):
@@ -1565,9 +1565,9 @@ class HostileRun(unittest.TestCase):
         page = self.probe()
         self.assertIn('<button class="rp-out" data-report-out="asks/0" title="Leave out of this report">Remove</button>', page)
         self.assertIn(f'<b><span contenteditable="true" data-redit="asks/0/owner">{esc(X)}</span></b>', page)
-        self.assertIn('<button class="rp-add" data-report-add="asks"><span>+</span>Add a row</button>', page)
+        self.assertIn('<button class="rp-add" data-report-add="asks" title="Add a row here"><span>+</span>Add a row</button>', page)
         self.assertIn('<li><span contenteditable="true" data-redit="next/1"></span><button class="rp-out" data-report-out="next/1"', page)
-        self.assertIn('<button class="rp-add" data-report-add="next">', page)
+        self.assertIn('<button class="rp-add" data-report-add="next" title="Add a row here">', page)
         self.assertNotIn("<i id=", page)
         self.maps(probe='''(() => { S.report = { draft: { asks: [], next: ["a", "b"] } }; addRow("asks"); addRow("next"); leaveOut("next/0"); leaveOut("next/9"); leaveOut("asks/0");
             return [S.report.draft.asks, S.report.draft.next]; })()''')
@@ -1585,7 +1585,7 @@ class HostileRun(unittest.TestCase):
 
     def test_publishing_shows_a_spinner_until_the_run_says_published_then_toasts_and_gives_up_after_a_wait(self):
         page = open(PAGE).read()
-        self.assertIn('<button class="rbtn primary busy" disabled aria-busy="true"><span class="rspin"></span>Publishing…</button>', page)
+        self.assertIn('<button class="rbtn primary busy" disabled aria-busy="true" title="Publishing the report"><span class="rspin"></span>Publishing…</button>', page)
         self.assertIn('if (S.reportPublishing && published) { S.reportPublishing = 0; toast(`Published “${name}”`); }', page)
         self.assertIn('const publishing = !published && (!!S.reportPublishing || r?.status === "publishing");', page)
         self.assertIn('if (!(await reportPost("/report-publish", ""))) { S.reportPublishing = 0; renderReport(); return; }', page)
@@ -1634,7 +1634,7 @@ class HostileRun(unittest.TestCase):
     def test_the_tile_button_asks_for_a_status_report_during_the_quest_and_a_quest_report_once_its_last_week_ended(self):
         def label(quest, y, m, d):
             self.maps(probe=f"reportTools({json.dumps(quest)}, new Date({y}, {m - 1}, {d}, 12))")
-            return re.search(r"data-report-new>([^<]*)</button>", self.probe()).group(1)
+            return re.search(r"data-report-new title=\"[^\"]*\">([^<]*)</button>", self.probe()).group(1)
         self.assertEqual(label({"start": "2026-10-12"}, 2026, 11, 22), "📄 New status report")
         self.assertEqual(label({"start": "2026-10-12"}, 2026, 11, 23), "📄 New quest report")
         self.assertEqual(label({"start": "2026-10-12", "weeks": 4}, 2026, 11, 9), "📄 New quest report")
@@ -1647,8 +1647,8 @@ class HostileRun(unittest.TestCase):
                              {"name": X, "url": JS, "publishedAt": X}, None]}
         self.maps(probe=f"reportTools({json.dumps(quest)}, new Date(2026, 10, 20, 12))")
         t = self.probe()
-        self.assertIn('<button class="share" data-report-open>Draft ready ↗</button>', t)
-        self.assertIn('<a class="rlast" href="https://outline.example/b" target="_blank" rel="noopener">Last report: Sync 2026-11-13 ↗</a>', t)
+        self.assertIn('<button class="share" data-report-open title="Open the draft report">Draft ready ↗</button>', t)
+        self.assertIn('<a class="rlast" href="https://outline.example/b" target="_blank" rel="noopener" title="Open the last report in a new tab">Last report: Sync 2026-11-13 ↗</a>', t)
         quest["reports"][2]["publishedAt"] = "2026-11-20"
         self.maps(probe=f"reportTools({json.dumps(quest)}, new Date(2026, 10, 20, 12))")
         self.assertNotIn("rlast", self.probe())
@@ -1663,10 +1663,10 @@ class HostileRun(unittest.TestCase):
         card = self.probe()
         self.assertIn("💬 3 questions", card)
         self.assertEqual(re.findall(r"<div>(first|second|third|fourth)</div>", card), ["first", "second", "fourth"])
-        self.assertIn('<button data-report-answer="c1">Answer in the next report</button>', card)
-        self.assertIn('<button data-report-answer="c2" class="on">✓ Answered in the next report</button>', card)
-        self.assertEqual(re.findall(r'<button data-reply-open="(c\d)">Reply</button>', card), ["c1", "c2", "c4"])
-        self.assertIn('<a class="rc-small" href="https://outline.example/c1" target="_blank" rel="noopener">Open ↗</a>', card)
+        self.assertIn('<button data-report-answer="c1" title="Answer it in the next report">Answer in the next report</button>', card)
+        self.assertIn('<button data-report-answer="c2" class="on" title="Don\'t answer it in the next report">✓ Answered in the next report</button>', card)
+        self.assertEqual(re.findall(r'<button data-reply-open="(c\d)" title="Reply to this comment">Reply</button>', card), ["c1", "c2", "c4"])
+        self.assertIn('<a class="rc-small" href="https://outline.example/c1" target="_blank" rel="noopener" title="Open the comment in a new tab">Open ↗</a>', card)
         self.assertEqual(card.count(">Open ↗<"), 1)
         self.assertIn("Reply queued: On it", card)
         self.assertIn("Replied: Done", card)
@@ -1680,7 +1680,7 @@ class HostileRun(unittest.TestCase):
         one = [{"id": "c1", "author": "A", "body": "x", "report": "Sync B"}, {"id": "c2", "author": "G", "body": "y", "report": "Sync B", "guest": True}]
         self.maps(probe=f"reportComments({json.dumps({'reports': reports, 'reportComments': one})})")
         card = self.probe()
-        self.assertIn('<a href="https://doc.example/b" target="_blank" rel="noopener">Open the report ↗</a>', card)
+        self.assertIn('<a href="https://doc.example/b" target="_blank" rel="noopener" title="Open the report in a new tab">Open the report ↗</a>', card)
         self.assertNotIn("Open in Outline", card)
         self.assertNotIn("Sync B ·", card)
         self.assertEqual(card.count('<span class="rc-guest">guest</span>'), 1)
@@ -1693,7 +1693,7 @@ class HostileRun(unittest.TestCase):
     def test_the_tile_links_the_archive_as_history_when_the_newest_report_has_one(self):
         report = {"name": "Sync", "url": "https://doc.example/b", "publishedAt": "2026-11-13", "archive": "https://outline.example/a"}
         self.maps(probe=f"reportTools({json.dumps({'reports': [report]})}, new Date(2026, 10, 20, 12))")
-        self.assertIn('<a class="rhist" href="https://outline.example/a" target="_blank" rel="noopener">History ↗</a>', self.probe())
+        self.assertIn('<a class="rhist" href="https://outline.example/a" target="_blank" rel="noopener" title="Open the earlier reports in a new tab">History ↗</a>', self.probe())
         del report["archive"]
         self.maps(probe=f"reportTools({json.dumps({'reports': [report]})}, new Date(2026, 10, 20, 12))")
         self.assertNotIn("History", self.probe())
@@ -1704,7 +1704,7 @@ class HostileRun(unittest.TestCase):
         self.maps(run, probe='(() => { S.reply = { id: "c1", text: "draft" }; return reportComments(questOf()); })()')
         card = self.probe()
         self.assertIn('<textarea data-reply-text="c1" aria-label="Your reply" maxlength="4000">draft</textarea>', card)
-        self.assertIn('<button data-reply-send="c1">Send</button><button data-reply-cancel>Cancel</button>', card)
+        self.assertIn('<button data-reply-send="c1" title="Send your reply">Send</button><button data-reply-cancel title="Discard your reply">Cancel</button>', card)
         self.maps(run, probe='(async () => { const sent = []; globalThis.fetch = async (p, o) => { sent.push([p, o.method, o.body]); return { ok: true, status: 202 }; };'
                              ' S.reply = { id: "c1", text: "  thanks  " }; await sendReply("c1"); const c = questOf().reportComments[0];'
                              ' return [sent, c.reply.text, c.reply.status, S.reply]; })()')
@@ -1868,7 +1868,7 @@ class HostileRun(unittest.TestCase):
         self.maps(probe='[fileLink("feature-folder/mock/r6/", "repoDir"), fileLink("core/src/A.java", "repoDir")]')
         mock, other = self.probe()
         self.assertEqual(mock, '<a class="file mono mocklink" href="/mock/r6/" target="_blank" rel="noopener" title="Open the mock in a new tab">feature-folder/mock/r6/</a>')
-        self.assertEqual(other, '<a class="file mono" data-doc="core/src/A.java" data-base="repoDir">core/src/A.java</a>')
+        self.assertEqual(other, '<a class="file mono" data-doc="core/src/A.java" data-base="repoDir" title="Read core/src/A.java here">core/src/A.java</a>')
 
     def test_a_mock_link_carries_the_mock_buttons_palette(self):
         self.assertIn('a.mocklink::before { content: "🎨" / "";', open(PAGE).read())
@@ -1883,17 +1883,17 @@ class HostileRun(unittest.TestCase):
         maps, _ = self.maps(self.priority_run(), probe='(expand("M2"), S.prioPick = "M2", render(), $("map").innerHTML)')
         card = self.open_card(self.probe())
         self.assertNotIn("prioseg", card)
-        self.assertIn('<span class="sid" data-open="M2">M2</span><span class="prio-wrap"><button class="prio-pick" data-prio-pick="M2" aria-haspopup="menu" aria-expanded="true" title="Change the priority">'
-                      '<span class="prio must" title="Must have"><b>★</b>Must</span></button>', card)
+        self.assertIn('<span class="sid" data-open="M2" title="Open M2&#39;s details">M2</span><span class="prio-wrap"><button class="prio-pick" data-prio-pick="M2" aria-haspopup="menu" aria-expanded="true" title="Change M2&#39;s priority">'
+                      '<span class="prio must"><b>★</b>Must</span></button>', card)
         menu = re.search(r'<div class="prio-pick-menu" role="menu" aria-label="Priority of M2">(.*?)</div>', card).group(1)
-        self.assertEqual(re.findall(r'aria-checked="(\w+)" data-prio="(\w*)" data-prio-of="M2">', menu),
+        self.assertEqual(re.findall(r'aria-checked="(\w+)" data-prio="(\w*)" data-prio-of="M2"[^>]*>', menu),
                          [("true", "must"), ("false", "should"), ("false", "")])
 
     def test_an_open_nice_to_have_milestone_shows_a_nice_to_have_badge_and_a_closed_one_none(self):
         maps, _ = self.maps(self.priority_run(), probe='(delete msOf("M2").priority, expand("M2"), $("map").innerHTML)')
         html = self.probe()
-        self.assertIn('<button class="prio-pick" data-prio-pick="M2" aria-haspopup="menu" aria-expanded="false" title="Change the priority">'
-                      '<span class="prio nice" title="Nice to have">Nice to have</span></button>', self.open_card(html))
+        self.assertIn('<button class="prio-pick" data-prio-pick="M2" aria-haspopup="menu" aria-expanded="false" title="Change M2&#39;s priority">'
+                      '<span class="prio nice">Nice to have</span></button>', self.open_card(html))
         self.assertNotIn("prio nice", html.replace(self.open_card(html), ""))
         self.assertNotIn('class="prio-pick-menu"', html)
 
@@ -1901,7 +1901,7 @@ class HostileRun(unittest.TestCase):
         self.maps(self.priority_run(), probe='(openSheet({ epic: "e2" }), S.prioPick = "epic/e2", renderSheet(), document.getElementById("sheet-head").innerHTML)')
         head = self.probe()
         self.assertNotIn("prioseg", head)
-        self.assertIn('data-prio-pick="epic/e2" aria-haspopup="menu" aria-expanded="true" title="Change the priority"><span class="prio should" title="Should have"><b>★</b>Should</span>', head)
+        self.assertIn('data-prio-pick="epic/e2" aria-haspopup="menu" aria-expanded="true" title="Change e2&#39;s priority"><span class="prio should"><b>★</b>Should</span>', head)
         self.assertIn('aria-checked="true" data-prio="should" data-prio-of="epic/e2"', head)
 
     def test_an_undrawn_milestone_offers_a_round_draw_button_whose_hover_says_what_happens(self):
@@ -1920,7 +1920,7 @@ class HostileRun(unittest.TestCase):
     def test_a_milestone_sheet_has_the_same_badge_pulldown(self):
         self.maps(self.priority_run(), probe='(openSheet({ ms: "M3" }), S.prioPick = "M3", renderSheet(), document.getElementById("sheet-head").innerHTML)')
         head = self.probe()
-        self.assertIn('<span class="sid">M3</span><span class="prio-wrap"><button class="prio-pick" data-prio-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change the priority"><span class="prio should" title="Should have"><b>★</b>Should</span>', head)
+        self.assertIn('<span class="sid">M3</span><span class="prio-wrap"><button class="prio-pick" data-prio-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change M3&#39;s priority"><span class="prio should"><b>★</b>Should</span>', head)
         self.assertIn('aria-checked="true" data-prio="should" data-prio-of="M3"', head)
 
     def milestone_sheet(self, **fields):
@@ -1995,7 +1995,7 @@ class HostileRun(unittest.TestCase):
         """The status pulldown the probe opened, as each item's (state or derived badge, label, reason, checked) and its foot note."""
         self.maps(self.priority_run(), probe=f'({probe}, renderSheet(), render(), {where})')
         menu = re.search(r'<div class="prio-pick-menu state-menu" role="menu" aria-label="Status of M3">(.*?)</div>', self.probe()).group(1)
-        items = re.findall(r'<button (?:role="menuitemradio" aria-checked="(\w+)" data-state-to="(\w+)" data-state-of="M3"|class="derived" disabled)>'
+        items = re.findall(r'<button (?:role="menuitemradio" aria-checked="(\w+)" data-state-to="(\w+)" data-state-of="M3" title="[^"]*"|class="derived" disabled title="[^"]*")>'
                            r'<span class="badge (\w+)">([^<]*)</span>(?:<small>([^<]*)</small>)?(<b class="tick">✓</b>)?</button>', menu)
         foot = re.search(r'<p class="foot-note">(.*?)</p>', menu)
         return [(to or badge, label, reason, bool(tick) or checked == "true") for checked, to, badge, label, reason, tick in items], foot and foot.group(1)
@@ -2009,7 +2009,7 @@ class HostileRun(unittest.TestCase):
                                  ("external", "Waiting on external", "", False), ("done", "Landed", "when its PRs merge", False), ("closed", "Dropped", "", False)])
         self.assertEqual(foot, "Ready reopens as Draft until the milestone has stories, and shows Waiting while a dependency is open. "
                                "From Waiting on external it returns to where it was.")
-        self.assertIn('<span class="state-wrap"><button class="state-pick" data-state-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change the status">'
+        self.assertIn('<span class="state-wrap"><button class="state-pick" data-state-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change M3&#39;s status">'
                       '<span class="badge waiting">Waiting on dependencies</span></button>', self.probe())
 
     def test_the_status_pulldown_ticks_the_state_the_milestone_is_in_and_says_ready_reopens_it(self):
@@ -2029,7 +2029,7 @@ class HostileRun(unittest.TestCase):
         run["epics"][1]["milestones"][1]["status"] = "parked"
         maps, _ = self.maps(run, probe='msOf("M3").status')
         self.assertEqual(self.probe(), "later")
-        self.assertIn('<div class="fms later" data-expand-ms="M3" data-id="M3" tabindex="0" aria-expanded="false">', maps[0])
+        self.assertIn('<div class="fms later" data-expand-ms="M3" title="Expand M3 to its stories" data-id="M3" tabindex="0" aria-expanded="false">', maps[0])
 
     def test_a_milestone_waiting_on_external_shows_its_badge_and_reason_on_the_card_and_the_sheet(self):
         run = self.priority_run()
@@ -2060,7 +2060,7 @@ class HostileRun(unittest.TestCase):
     def test_the_priority_pulldown_is_priority_only(self):
         self.maps(self.priority_run(), probe='(openSheet({ ms: "M3" }), S.prioPick = "M3", renderSheet(), document.getElementById("sheet-head").innerHTML)')
         head = self.probe()
-        self.assertIn('data-prio-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change the priority">', head)
+        self.assertIn('data-prio-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change M3&#39;s priority">', head)
         self.assertIn('<div class="prio-pick-menu" role="menu" aria-label="Priority of M3">', head)
         self.assertNotIn("data-state-to", head)
         self.assertNotIn('<span class="mhead">Status</span>', head)
@@ -2077,7 +2077,7 @@ class HostileRun(unittest.TestCase):
         items, _ = self.status_menu('closeSheet(), expand("M3"), S.statePick = "M3"', where='$("map").innerHTML')
         self.assertEqual([to for to, _, _, _ in items], ["open", "later", "planning", "working", "external", "done", "closed"])
         card = self.open_card(self.probe())
-        self.assertIn('<div class="foot"><span class="state-wrap"><button class="state-pick" data-state-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change the status">'
+        self.assertIn('<div class="foot"><span class="state-wrap"><button class="state-pick" data-state-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change M3&#39;s status">'
                       '<span class="badge waiting">Needs M2</span></button>', card)
         maps, _ = self.maps(self.priority_run(), probe='(closeSheet(), render(), $("map").innerHTML)')
         self.assertNotIn("data-state-pick", self.probe())
@@ -2204,7 +2204,7 @@ class HostileRun(unittest.TestCase):
 
     def test_a_milestone_sheet_without_a_priority_offers_nice_to_have(self):
         self.maps(self.priority_run(), probe='(openSheet({ ms: "M1" }), renderSheet(), document.getElementById("sheet-head").innerHTML)')
-        self.assertIn('data-prio-pick="M1" aria-haspopup="menu" aria-expanded="false" title="Change the priority"><span class="prio nice" title="Nice to have">Nice to have</span>', self.probe())
+        self.assertIn('data-prio-pick="M1" aria-haspopup="menu" aria-expanded="false" title="Change M1&#39;s priority"><span class="prio nice">Nice to have</span>', self.probe())
 
     def test_a_click_outside_either_pulldown_closes_it(self):
         self.maps(probe='(() => { const click = () => { const target = { dataset: {}, closest: () => null }; LISTENERS.click.forEach((f) => f({ target, stopPropagation() {} })); };'
@@ -2302,7 +2302,8 @@ class HostileRun(unittest.TestCase):
         cards = dict(re.findall(r'<div class="fms [^"]*" [^>]*?data-id="(M[23])"[^>]*>(.*?)(?=<div class="fms |$)', maps[-1], re.S))
         self.assertIn('👤 <span class="who">bo.berg</span>', cards["M2"])
         self.assertIn('<span class="owner dot" style="background:hsl(', cards["M3"])
-        self.assertIn(""" title="bo.berg&#39;s: only they plan and build it">BB</span>""", cards["M3"])
+        self.assertIn(' title="Change who owns M3 (now bo.berg)"><span class="owner dot" style="background:hsl(', cards["M3"])
+        self.assertIn(">BB</span>", cards["M3"])
         self.assertNotIn("👤", cards["M3"])
         css = open(PAGE).read()
         self.assertIn(".owner.dot { width: 22px; height: 22px; padding: 0; justify-content: center;", css)
@@ -2319,8 +2320,8 @@ class HostileRun(unittest.TestCase):
 
     def test_the_owner_badge_opens_a_menu_of_the_runs_people_with_the_owner_ticked_and_unassign(self):
         card, menu = self.owner_menu("M3")
-        self.assertIn('<button class="ownbtn" data-owner-menu="M3" aria-haspopup="menu" aria-expanded="true" title="Change who owns M3, or unassign it">', card)
-        self.assertEqual(re.findall(r'aria-checked="(\w+)" data-give="M3" data-to="([^"]*)">', menu),
+        self.assertIn('<button class="ownbtn" data-owner-menu="M3" aria-haspopup="menu" aria-expanded="true" title="Change who owns M3 (now bo.berg)">', card)
+        self.assertEqual(re.findall(r'aria-checked="(\w+)" data-give="M3" data-to="([^"]*)"[^>]*>', menu),
                          [("false", "ann"), ("true", "bo.berg"), ("false", "cy"), ("false", "")])
         self.assertIn("<span>ann (you)</span>", menu)
         self.assertIn("<span>Unassign</span>", menu)
@@ -2328,12 +2329,12 @@ class HostileRun(unittest.TestCase):
 
     def test_an_owner_missing_from_the_runs_people_is_still_listed_and_ticked(self):
         self.maps(probe=f'({self.OWNED}, msOf("M3").owner = "dee", setOwnerMenu("M3"), $("map").innerHTML)')
-        self.assertIn('aria-checked="true" data-give="M3" data-to="dee">', self.probe())
+        self.assertIn('aria-checked="true" data-give="M3" data-to="dee" title="Give M3 to dee">', self.probe())
 
     def test_a_milestone_being_built_cannot_change_hands(self):
         _, menu = self.owner_menu("M2")
         self.assertIn('<div class="owner-note">M2 is building: stop it first</div>', menu)
-        self.assertEqual(menu.count(" disabled>"), 4)
+        self.assertEqual(menu.count(' disabled title="M2 is building: stop it first">'), 4)
 
     def test_a_closed_menu_shows_only_the_badge_button(self):
         self.maps(probe=f'({self.OWNED}, $("map").innerHTML)')
@@ -2385,7 +2386,7 @@ class HostileRun(unittest.TestCase):
                         ' [document.getElementById("sheet-head").innerHTML, $("map").innerHTML])')
         head, card = self.probe()
         self.assertIn('<button class="ownbtn" data-owner-menu="sheet:M3" aria-haspopup="menu" aria-expanded="true"', head)
-        self.assertIn('data-give="M3" data-to=""><span class="owner dot none">–</span><span>Unassign</span>', head)
+        self.assertIn('data-give="M3" data-to="" title="Unassign M3"><span class="owner dot none">–</span><span>Unassign</span>', head)
         self.assertNotIn('class="owner-menu"', card)
 
     def test_the_side_panels_claim_opens_its_own_menu(self):
@@ -2405,7 +2406,7 @@ class HostileRun(unittest.TestCase):
         html = self.probe()
         self.assertIn('<span class="ownwrap"><button class="claim" data-owner-menu="M3" aria-haspopup="menu" aria-expanded="true" title="Claim it, or give it to a colleague">Claim</button>', html)
         menu = re.search(r'<div class="owner-menu" role="menu" aria-label="Owner of M3">(.*?)</div></span>', html, re.S).group(1)
-        self.assertEqual(re.findall(r'aria-checked="(\w+)" data-give="M3" data-to="([^"]*)">', menu), [("false", "ann"), ("false", "bo.berg"), ("false", "cy")])
+        self.assertEqual(re.findall(r'aria-checked="(\w+)" data-give="M3" data-to="([^"]*)"[^>]*>', menu), [("false", "ann"), ("false", "bo.berg"), ("false", "cy")])
 
     HANDED = ('S.events = [{ type: "owner", milestone: "M3", owner: "ann", by: "bo.berg", at: "2026-11-06T10:00:00Z" },'
               ' { type: "owner", milestone: "M2", owner: "ann", by: "bo.berg", at: "2026-11-06T09:00:00Z" },'
@@ -2418,7 +2419,7 @@ class HostileRun(unittest.TestCase):
                         ' seeHanded(); return [shown, keys, handedBanner()]; })()')
         shown, keys, after = self.probe()
         self.assertIn('<div class="banner needs handed"><span class="label"><span class="pulse amber"></span>Given to you</span>', shown)
-        self.assertEqual(re.findall(r'<span class="wchip" data-reveal="(M\d)"><b>M\d</b> from ([^<]*)</span>', shown), [("M3", "bo.berg")])
+        self.assertEqual(re.findall(r'<span class="wchip" data-reveal="(M\d)" title="[^"]*"><b>M\d</b> from ([^<]*)</span>', shown), [("M3", "bo.berg")])
         self.assertIn("data-handed-done", shown)
         self.assertEqual((keys, after), (["handed:M3"], ""))
 
@@ -2497,7 +2498,7 @@ class HostileRun(unittest.TestCase):
         self.assertTrue(got["on"])
         self.assertRegex(got["shown"], r'role="dialog" aria-modal="true" aria-labelledby="update-title"')
         self.assertIn("A new Podium version is ready", got["shown"])
-        self.assertEqual(re.findall(r"<button class=\"rbtn( primary)?\" data-update-(\w+)>([^<]*)", got["shown"]),
+        self.assertEqual(re.findall(r"<button class=\"rbtn( primary)?\" data-update-(\w+) title=\"[^\"]*\">([^<]*)", got["shown"]),
                          [("", "later", "Later"), (" primary", "restart", "Restart now")])
         self.assertRegex(open(PAGE).read(), r'el\.querySelector\("button\.primary"\)\?\.focus\(\)')
 
@@ -2529,7 +2530,7 @@ class HostileRun(unittest.TestCase):
         self.assertTrue(got["on"])
         self.assertIn("<code>podium self-update</code>", got["shown"])
         self.assertIn("then press Restart", got["shown"])
-        self.assertIn("data-update-copy>Copy command", got["shown"])
+        self.assertIn("data-update-copy title=\"Copy podium self-update to run in a terminal\">Copy command", got["shown"])
         self.assertNotIn("data-update-restart", got["shown"])
         self.assertTrue(got["restart"])
 
@@ -2599,7 +2600,7 @@ class HostileRun(unittest.TestCase):
         run["epics"][1]["milestones"][1]["status"] = "dropped"
         self.maps(run, probe='(async () => { collapse(); await openSheet({ epic: "e2" }); const sheet = $("sheet-body").innerHTML;'
                              ' await reveal("M3"); const out = [S.open, S.sel]; await openSheet({ ms: "M3", story: "S6" }); expand("M3");'
-                             ' return [sheet.includes(\'<a data-reveal="M3">third</a>\'), ...out, S.open, S.sel]; })()')
+                             ' return [sheet.includes(\'<a data-reveal="M3" title="Show M3 on the map">third</a>\'), ...out, S.open, S.sel]; })()')
         self.assertEqual(self.probe(), [True, None, {"ms": "M3"}, None, {"ms": "M3"}])
 
     def test_a_milestone_with_no_stories_or_artifacts_opens_its_sheet_from_its_card_and_from_reveal(self):
@@ -2639,7 +2640,7 @@ class HostileRun(unittest.TestCase):
         self.assertIn('<span class="badge needs">Waiting on you</span>', cards["waiting"])
         self.assertIn("#7 Draft", cards["waiting"])
         self.assertIn('<span class="badge done">Landed 2026-10-20</span>', cards["landed"])
-        self.assertIn('<span class="badge moved" data-reveal="M3">Moved to M3</span>', cards["moved"])
+        self.assertIn('<span class="badge moved" data-reveal="M3" title="Show M3 on the map">Moved to M3</span>', cards["moved"])
 
     def test_a_link_to_a_milestone_opens_it_in_place_without_a_sheet_from_the_first_render(self):
         maps, loaded = self.maps(location={"hash": "#/M3"})
@@ -2679,7 +2680,7 @@ class HostileRun(unittest.TestCase):
 
     def test_the_needs_banner_story_chip_scrolls_to_its_milestone(self):
         self.maps({**OPEN_RUN, "needsYou": {"story": "M3/S6", "reason": "r"}})
-        self.assertIn('<span class="wchip" data-open="M3" data-story="S6" data-scroll>', "".join(self.html))
+        self.assertIn('<span class="wchip" data-open="M3" data-story="S6" data-scroll title="Open S6&#39;s details">', "".join(self.html))
 
     def test_a_later_link_opens_the_milestone_in_place_and_a_story_link_also_its_sheet(self):
         maps, _ = self.maps(probe='(() => { const out = []; for (const h of ["#/M3", "#/M2/S4"]) {'
@@ -2692,11 +2693,11 @@ class HostileRun(unittest.TestCase):
         events = [{"type": "phase", "milestone": "M3", "phase": "build", "at": ago(minutes=4)}]
         self.rendered(run, events, PROGRESS, (), info={"people": {"ann": {"active": "M3"}, "bob": {}}})
         shown = "".join(self.html)
-        self.assertIn('<a data-reveal="M3">M3</a>', [h for h in self.html if 'class="who' in h][-1])
-        self.assertIn('<span class="wchip" data-reveal="M3"><b>M3</b> go to milestone in map ›</span>', shown)
-        self.assertIn('<span class="wchip" data-reveal="M3"><b>M3</b> → Build</span>', shown)
-        self.assertIn('<a data-reveal="M3">M3</a> Phase →', shown)
-        self.assertIn('<a data-reveal="M3">third</a>', shown)
+        self.assertIn('<a data-reveal="M3" title="Show M3 on the map">M3</a>', [h for h in self.html if 'class="who' in h][-1])
+        self.assertIn('<span class="wchip" data-reveal="M3" title="Show M3 on the map"><b>M3</b> go to milestone in map ›</span>', shown)
+        self.assertIn('<span class="wchip" data-reveal="M3" title="Show M3 on the map"><b>M3</b> → Build</span>', shown)
+        self.assertIn('<a data-reveal="M3" title="Show M3 on the map">M3</a> Phase →', shown)
+        self.assertIn('<a data-reveal="M3" title="Show M3 on the map">third</a>', shown)
         self.assertNotIn("data-drill", shown)
         self.assertNotIn("data-drill", open(PAGE).read())
 
@@ -2791,7 +2792,7 @@ class HostileRun(unittest.TestCase):
         self.assertIn('<div class="mfh"><span class="mfl"><b>Waves 1–2</b> · 2 merged</span><button class="ocollapse" data-unfold="M2"', self.open_card(maps[-1]))
         self.assertEqual(cards, ["S3"])
         self.assertEqual(chips, ["S1", "S2"])
-        self.assertIn('<button class="ocollapse" data-unfold="M2" aria-expanded="false">Show ▸</button>', self.open_card(maps[-1]))
+        self.assertIn('<button class="ocollapse" data-unfold="M2" aria-expanded="false" title="Show the merged waves">Show ▸</button>', self.open_card(maps[-1]))
 
     def test_show_unfolds_the_merged_waves_as_cards_in_place_and_fold_merged_waves_folds_them_back(self):
         maps, _ = self.maps(FINISHED_RUN, probe='(() => { expand("M2"); const out = [S.unfold.M2 === true]; toggleFold("M2"); out.push(S.unfold.M2 === true); return out; })()')
@@ -2805,14 +2806,14 @@ class HostileRun(unittest.TestCase):
 
     def test_the_fold_toggle_says_whether_the_merged_waves_are_folded(self):
         maps, _ = self.maps(FINISHED_RUN, probe='(expand("M2"), toggleFold("M2"), 0)')
-        self.assertIn('<button class="ocollapse" data-unfold="M2" aria-expanded="true">Fold merged waves ▴</button>', self.open_card(maps[-1]))
+        self.assertIn('<button class="ocollapse" data-unfold="M2" aria-expanded="true" title="Fold the merged waves into one row">Fold merged waves ▴</button>', self.open_card(maps[-1]))
 
     def test_an_expandable_closed_card_expands_while_its_id_and_title_open_the_side_panel(self):
         maps, _ = self.maps()
         cards = {re.search(r'data-id="([^"]*)"', c).group(1): c for c in re.split(r'(?=<div class="fms )', maps[0])[1:]}
-        self.assertIn('data-expand-ms="M3" data-id="M3" tabindex="0" aria-expanded="false">', cards["M3"])
-        self.assertIn('<span class="sid" data-open="M3">M3</span>', cards["M3"])
-        self.assertIn('<button class="title" data-open="M3">', cards["M3"])
+        self.assertIn('data-expand-ms="M3" title="Expand M3 to its stories" data-id="M3" tabindex="0" aria-expanded="false">', cards["M3"])
+        self.assertIn('<span class="sid" data-open="M3" title="Open M3&#39;s details">M3</span>', cards["M3"])
+        self.assertIn('<button class="title" data-open="M3" title="Open M3&#39;s details">', cards["M3"])
         self.assertNotIn("role=", cards["M3"].split(">")[0])
 
     @staticmethod
@@ -2857,7 +2858,7 @@ class HostileRun(unittest.TestCase):
 
     def test_an_open_cards_id_opens_the_side_panel_like_its_title(self):
         maps, _ = self.maps(probe='(expand("M3"), 0)')
-        self.assertIn('<span class="sid" data-open="M3">M3</span>', self.open_card(maps[-1]))
+        self.assertIn('<span class="sid" data-open="M3" title="Open M3&#39;s details">M3</span>', self.open_card(maps[-1]))
 
     def test_a_click_on_an_opener_inside_an_expandable_card_opens_rather_than_expands(self):
         page = open(PAGE).read()
@@ -2866,7 +2867,7 @@ class HostileRun(unittest.TestCase):
     def test_a_card_that_opens_a_sheet_stays_focusable_with_a_plain_title(self):
         maps, _ = self.maps()
         cards = {re.search(r'data-id="([^"]*)"', c).group(1): c for c in re.split(r'(?=<div class="fms )', maps[0])[1:]}
-        self.assertIn('data-open="R1" data-id="R1" tabindex="0">', cards["R1"])
+        self.assertIn('data-open="R1" title="Open R1&#39;s details" data-id="R1" tabindex="0">', cards["R1"])
         self.assertNotIn("aria-expanded", cards["R1"])
         self.assertIn('<span class="title">', cards["R1"])
 
@@ -2893,7 +2894,7 @@ class HostileRun(unittest.TestCase):
     def test_a_fold_chip_opens_its_story_sheet(self):
         maps, _ = self.maps(FINISHED_RUN, probe='(openSheet({ ms: "M2", story: "S1" }), S.sel)')
         self.assertEqual(self.probe(), {"ms": "M2", "story": "S1"})
-        self.assertRegex(self.open_card(maps[-1]), r'<span class="fchip sel" data-open="M2" data-story="S1" tabindex="0"><b>S1</b> a</span>')
+        self.assertRegex(self.open_card(maps[-1]), r'<span class="fchip sel" data-open="M2" data-story="S1" tabindex="0" title="Open S1&#39;s details"><b>S1</b> a</span>')
         self.assertIn(".fchip", re.search(r'ev\.target\.matches\("([^"]*)"\)\) ev\.target\.click', open(PAGE).read()).group(1))
 
     def test_with_hide_finished_on_merged_waves_are_hidden_with_no_fold_line(self):
@@ -2904,7 +2905,7 @@ class HostileRun(unittest.TestCase):
     def test_with_hide_finished_on_an_open_milestone_whose_stories_all_finished_says_so_with_a_show_button(self):
         run = json.loads(json.dumps(FINISHED_RUN))
         run["epics"][0]["milestones"][0]["stories"] = [{"id": "S1", "title": "a", "status": "done"}, {"id": "S2", "title": "b", "status": "dropped"}]
-        row = '<div class="mfold"><span class="mfl">All 2 stories finished</span><button class="ocollapse" data-hide-finished>Show</button></div>'
+        row = '<div class="mfold"><span class="mfl">All 2 stories finished</span><button class="ocollapse" data-hide-finished title="Show finished stories and milestones">Show</button></div>'
         for stored, shown in (({"podium-hide-finished:api": "1"}, True), ({}, False)):
             self.maps(run, localStorage=stored, probe='(reveal("M1"), $("map").innerHTML)')
             card = self.open_card(self.probe())
@@ -3096,7 +3097,7 @@ class HostileRun(unittest.TestCase):
     def test_a_moved_milestone_card_is_greyed_with_a_pill_that_jumps_to_its_target(self):
         cards, _ = self.moved()
         self.assertIn("moved", cards["M10"][0].split())
-        self.assertIn('<span class="badge moved" data-reveal="M11">Moved to M11</span>', cards["M10"][1])
+        self.assertIn('<span class="badge moved" data-reveal="M11" title="Show M11 on the map">Moved to M11</span>', cards["M10"][1])
         self.assertNotIn("Ready", cards["M10"][1])
 
     def test_the_target_card_says_what_it_includes(self):
@@ -3136,7 +3137,7 @@ class HostileRun(unittest.TestCase):
 
     def test_the_feed_says_a_milestone_moved_and_why_under_phases(self):
         _, feed = self.moved(events=[{"type": "moved", "milestone": "M10", "to": "M11", "pattern": "<b>simple</b>", "at": ago(hours=1)}])
-        self.assertIn('<a data-reveal="M10">M10</a> moved to <a data-reveal="M11">M11</a> (&lt;b&gt;simple&lt;/b&gt;)', feed)
+        self.assertIn('<a data-reveal="M10" title="Show M10 on the map">M10</a> moved to <a data-reveal="M11" title="Show M11 on the map">M11</a> (&lt;b&gt;simple&lt;/b&gt;)', feed)
         self.assertIn('"moved"', re.search(r"phases: \[[^\]]*\]", open(PAGE).read()).group(0))
 
     def test_hostile_move_fields_are_text(self):
@@ -3178,7 +3179,7 @@ class HostileRun(unittest.TestCase):
             {"id": "D4", "epic": "e1", "question": "Old", "type": "prototype", "status": "resolved", "outcome": "x"},
             {"id": "D5", "epic": "e1", "question": "Gone", "type": "discussion", "status": "invalidated"},
             {"id": "D6", "epic": "e2", "question": "Elsewhere", "type": "discussion", "status": "open"}])
-        self.assertIn('<span class="dhead">Decisions · 3 open · <button class="dclosed" data-decisions-closed="e1" aria-expanded="false">2 closed</button></span>', strip)
+        self.assertIn('<span class="dhead">Decisions · 3 open · <button class="dclosed" data-decisions-closed="e1" aria-expanded="false" title="Show e1&#39;s closed decisions">2 closed</button></span>', strip)
         self.assertEqual(re.findall(r'data-decision="([^"]*)"', strip), ["D3", "D1", "D2"])
         self.assertEqual(re.findall(r'<div class="fdec( frontier)?" data-decision', strip), [" frontier", "", ""])
         self.assertIn('<span class="sid">D3</span><span class="dtype">unblock</span></div><span class="title">Get keys</span>', strip)
@@ -3191,11 +3192,11 @@ class HostileRun(unittest.TestCase):
         [strip, _] = self.strips([{"id": "D1", "epic": "e1", "question": "Q", "type": "discussion", "status": "open",
                                    "owner": "ann", "affects": ["M11", "billing", "M99"]}])
         self.assertIn('<span class="owner dot me" style="background:hsl(354 50% 45%)" title="Yours (ann): you are settling it">AN</span>', strip)
-        self.assertIn('<span class="dmeta">affects <a data-reveal="M11">M11</a>, billing, M99</span>', strip)
+        self.assertIn('<span class="dmeta">affects <a data-reveal="M11" title="Show M11 on the map">M11</a>, billing, M99</span>', strip)
 
     def test_a_strip_of_closed_decisions_only_shows_the_count(self):
         [strip, _] = self.strips([{"id": "D1", "epic": "e1", "question": "Q", "type": "discussion", "status": "resolved"}])
-        self.assertIn('<span class="dhead">Decisions · 0 open · <button class="dclosed" data-decisions-closed="e1" aria-expanded="false">1 closed</button></span>', strip)
+        self.assertIn('<span class="dhead">Decisions · 0 open · <button class="dclosed" data-decisions-closed="e1" aria-expanded="false" title="Show e1&#39;s closed decisions">1 closed</button></span>', strip)
         self.assertNotIn('class="fdec', strip.replace('class="fdecs"', ""))
         self.assertNotIn("fclosed", strip)
 
@@ -3245,10 +3246,10 @@ class HostileRun(unittest.TestCase):
         self.assertIn("<h2>Which auth?</h2>", head)
         self.assertIn("<h3>Missing</h3><div>a price list</div>", body)
         self.assertIn("<h3>Outcome</h3><div>later</div>", body)
-        self.assertIn('<span class="link-chip landed" data-decision="D2" tabindex="0"><b>D2</b> Old question</span>', body)
+        self.assertIn('<span class="link-chip landed" data-decision="D2" tabindex="0" title="Open D2&#39;s details"><b>D2</b> Old question</span>', body)
         self.assertIn('<span class="link-chip"><b>D9</b></span>', body)
         self.assertIn('data-open="M11"', body)
-        self.assertIn('<span class="link-chip" data-epic-sheet="e2"><b>e2</b> Upload epic</span>', body)
+        self.assertIn('<span class="link-chip" data-epic-sheet="e2" title="Open e2&#39;s details"><b>e2</b> Upload epic</span>', body)
         self.assertIn('<span class="link-chip">billing</span>', body)
         self.assertIn('<h3>Context</h3><div class="md"><p>Two vendors <b>fit</b></p></div>', body)
         self.assertIn("<h3>Options</h3><ul class=\"md\"><li>Own login</li><li>Vendor</li></ul>", body)
@@ -3295,7 +3296,7 @@ class HostileRun(unittest.TestCase):
         html = "".join(h for h in self.html if "fclosed" in h)
         self.assertIn('<span class="sid">D2</span><span class="title">Old question</span><span class="dtype">resolved</span><span class="dmeta">Use SSO</span>', html)
         self.assertIn('<span class="sid">D3</span><span class="title">Dropped one</span><span class="dtype">out-of-scope</span><span class="dmeta">not now</span>', html)
-        self.assertIn('aria-expanded="true">2 closed</button>', html)
+        self.assertIn('aria-expanded="true" title="Hide e1&#39;s closed decisions">2 closed</button>', html)
 
     def test_a_closed_decision_opens_its_panel(self):
         sel, head, body = self.decision_panel('click("[data-decision]", { decision: "D3" }); return sheet();')
@@ -3461,8 +3462,8 @@ class HostileRun(unittest.TestCase):
         maps, _ = self.maps(RADAR_RUN)
         cards = self.radar_cards(maps[-1])
         given = f"{CONSENT}/{{Email,Sms}}MarketingConsentGivenEvent.java"
-        self.assertIn(f'<span class="badge overlaps" data-reveal="M2" title="S1 ↔ T1: {given}">Overlaps M2</span>', cards["M1"])
-        self.assertIn(f'<span class="badge overlaps" data-reveal="M1" title="T1 ↔ S1: {given}">Overlaps M1</span>', cards["M2"])
+        self.assertIn(f'<span class="badge overlaps" data-reveal="M2" title="Show M2 on the map\nS1 ↔ T1: {given}">Overlaps M2</span>', cards["M1"])
+        self.assertIn(f'<span class="badge overlaps" data-reveal="M1" title="Show M1 on the map\nT1 ↔ S1: {given}">Overlaps M1</span>', cards["M2"])
         self.assertEqual(re.findall(r">Overlaps (M\d)<", maps[-1]), ["M2", "M1"])
 
     def test_finished_stories_paused_milestones_and_milestones_that_wait_for_the_other_are_left_off_the_radar(self):
@@ -3474,9 +3475,9 @@ class HostileRun(unittest.TestCase):
         body = self.probe()
         rows = re.findall(r'<div class="clash">(.*?)</div>', body[body.index("<h3>Overlaps</h3>"):])
         self.assertEqual(rows, [
-            '<span><a data-open="M1" data-story="S2">S2</a> ↔ <a data-open="M1" data-story="S4">S4</a></span>'
+            '<span><a data-open="M1" data-story="S2" title="Open S2&#39;s details">S2</a> ↔ <a data-open="M1" data-story="S4" title="Open S4&#39;s details">S4</a></span>'
             '<span class="clash-files mono">web-applications/M/messages/sv.json</span>',
-            '<span><a data-open="M1" data-story="S1">S1</a> ↔ <a data-reveal="M2">M2</a> <a data-open="M2" data-story="T1">T1</a></span>'
+            '<span><a data-open="M1" data-story="S1" title="Open S1&#39;s details">S1</a> ↔ <a data-reveal="M2" title="Show M2 on the map">M2</a> <a data-open="M2" data-story="T1" title="Open T1&#39;s details">T1</a></span>'
             f'<span class="clash-files mono">{CONSENT}/{{Email,Sms}}MarketingConsentGivenEvent.java</span>'])
 
     def test_stories_in_one_milestone_overlap_only_when_they_share_a_wave(self):

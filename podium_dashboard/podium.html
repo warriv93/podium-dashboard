@@ -1123,14 +1123,14 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
   <div class="topbar-inner">
     <svg class="logo" id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#1c1c1e"/></linearGradient><linearGradient id="lg-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2997ff"/><stop offset="1" stop-color="#0066d6"/></linearGradient><linearGradient id="lg-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb340"/><stop offset="1" stop-color="#f08c00"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg-tile)"/><rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/><rect x="20" y="17" width="6" height="26" rx="3" fill="#34c759"/><rect x="29" y="9" width="6" height="34" rx="3" fill="url(#lg-blue)"/><rect x="38" y="23" width="6" height="20" rx="3" fill="url(#lg-amber)"/><rect x="18" y="46" width="28" height="5" rx="1.5" fill="#f5f5f7"/><rect x="13" y="50.5" width="38" height="5" rx="1.5" fill="#fff"/></svg>
     <div class="brand">
-      <span class="eyebrow"><span>Podium</span><span class="live" id="live"><i></i><span>Live</span></span><a class="snaplink" id="snaplink" target="_blank" rel="noopener" hidden>Open the localhost Podium ↗</a><details class="leftout" id="leftout" hidden></details><button class="restart" id="restart" data-restart hidden title="The Podium's code changed after this server started, so its buttons can fail. Restart it to pick up the change; the run's state is on disk">↻ Restart to update</button></span>
+      <span class="eyebrow"><span>Podium</span><span class="live" id="live"><i></i><span>Live</span></span><a class="snaplink" id="snaplink" target="_blank" rel="noopener" hidden title="Open the live Podium on your machine in a new tab">Open the localhost Podium ↗</a><details class="leftout" id="leftout" hidden></details><button class="restart" id="restart" data-restart hidden title="The Podium's code changed after this server started, so its buttons can fail. Restart it to pick up the change; the run's state is on disk">↻ Restart to update</button></span>
       <div class="title-row"><h1 id="epic-title">Loading…</h1><span class="ownwrap" id="runs"></span></div>
       <div class="people" id="people" hidden></div>
     </div>
     <div class="corner">
-      <button class="bell" id="bell" aria-label="Notifications"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+      <button class="bell" id="bell" aria-label="Notifications" title="Notify me when something needs you while this tab is in the background"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
       <div class="theme" id="theme" role="radiogroup" aria-label="Appearance">
-        <button data-theme-set="light" role="radio">Light</button><button data-theme-set="dark" role="radio">Dark</button><button data-theme-set="system" role="radio">System</button>
+        <button data-theme-set="light" role="radio" title="Use the light theme">Light</button><button data-theme-set="dark" role="radio" title="Use the dark theme">Dark</button><button data-theme-set="system" role="radio" title="Follow the system's light or dark theme">System</button>
       </div>
     </div>
     <div class="controls">
@@ -1139,7 +1139,7 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
       <span class="crew" id="crew" hidden></span>
       <span id="share" hidden></span>
       <span id="fetch" hidden></span>
-      <button class="icon-btn" id="feed-toggle"><svg class="chev" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Activity</button>
+      <button class="icon-btn" id="feed-toggle" title="Show or hide the activity feed"><svg class="chev" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Activity</button>
     </div>
   </div>
 </header>
@@ -1153,7 +1153,7 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
       <div class="map-head">
         <div class="map-name">
           <h2 id="map-title">Topology</h2>
-          <button class="search-btn" id="search-toggle" aria-expanded="false" aria-controls="map-search" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <button class="search-btn" id="search-toggle" aria-expanded="false" aria-controls="map-search" title="Search milestones, stories and files (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         </div>
         <div class="map-tools">
           <span id="collapse-map"></span><span id="map-sort"></span><span id="state-filter"></span><span id="people-filter"></span><span id="flaky-gates"></span>
@@ -1175,12 +1175,12 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
       <div id="ds-view"></div>
     </section>
     <details class="card quality" id="quality">
-      <summary>Quality <span class="qsum" id="qsum"></span><span class="chev">›</span></summary>
+      <summary title="Show or hide the quality checks">Quality <span class="qsum" id="qsum"></span><span class="chev">›</span></summary>
       <div class="qgrid" id="qgrid"></div>
     </details>
   </main>
   <aside class="card feed" id="feed">
-    <h2>Activity <button class="close-x feed-fold" id="feed-fold" aria-label="Hide activity" title="Hide activity"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="close-x" id="feed-close" aria-label="Close">✕</button></h2>
+    <h2>Activity <button class="close-x feed-fold" id="feed-fold" aria-label="Hide activity" title="Hide activity"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="close-x" id="feed-close" aria-label="Close" title="Close the activity feed">✕</button></h2>
     <div class="feed-filter" id="feed-filter"></div>
     <ol id="events"></ol>
   </aside>
@@ -1191,7 +1191,7 @@ a.pr:hover { filter: brightness(1.12); text-decoration: underline; }
   <div class="sheet-head">
     <div style="flex:1;min-width:0" id="sheet-head"></div>
     <button class="copy" id="sheet-link" title="Copy a link to this sheet for a colleague" aria-label="Copy link"></button>
-    <button class="close-x" id="sheet-close" aria-label="Close">✕</button>
+    <button class="close-x" id="sheet-close" aria-label="Close" title="Close this sheet">✕</button>
   </div>
   <div class="sheet-body" id="sheet-body"></div>
 </aside>
@@ -1307,7 +1307,7 @@ function togglePanel(p) {
 }
 const panelHead = (p, head, extra = "") => {
   const open = !!S.panelOpen[p];
-  return `<div class="phead" data-panel="${p}">${head}<span class="pend">${extra}<button class="chev" data-panel="${p}" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} the details" title="${open ? "Hide" : "Show"} the details"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>`;
+  return `<div class="phead" data-panel="${p}" title="${open ? "Hide" : "Show"} the details">${head}<span class="pend">${extra}<button class="chev" data-panel="${p}" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} the details" title="${open ? "Hide" : "Show"} the details"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>`;
 };
 const foldPanel = (p, cls, head, body, extra) => `<div class="banner ${cls} fold${S.panelOpen[p] ? " open" : ""}">${panelHead(p, head, extra)}${S.panelOpen[p] ? body : ""}</div>`;
 function loadRunChoices() {
@@ -1326,6 +1326,10 @@ function loadRunChoices() {
 loadRunChoices();
 setTheme((() => { try { return localStorage.getItem("podium-theme") || "system"; } catch { return "system"; } })());
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hint = (text) => ` title="${esc(text)}"`;
+const untitled = (html) => html.replace(/ title="[^"]*"/g, "");
+const showOnMap = (id) => hint(`Show ${id} on the map`);
+const openHint = (id) => hint(`Open ${id}'s details`);
 const num = (n) => Number(n) || 0;
 function safeUrl(url) {
   if (typeof url !== "string" || !url) return "";
@@ -1547,7 +1551,7 @@ function showSnapshot() {
   $("snaplink").href = localPodium();
   $("snaplink").hidden = false;
   $("leftout").hidden = !leftOut.length;
-  $("leftout").innerHTML = !leftOut.length ? "" : `<summary>${leftOut.length} ${leftOut.length === 1 ? "file" : "files"} on a desk only</summary><ul>${leftOut.map((x) => `<li class="mono">${esc(x)}</li>`).join("")}</ul>`;
+  $("leftout").innerHTML = !leftOut.length ? "" : `<summary title="Show or hide the files left out of this snapshot">${leftOut.length} ${leftOut.length === 1 ? "file" : "files"} on a desk only</summary><ul>${leftOut.map((x) => `<li class="mono">${esc(x)}</li>`).join("")}</ul>`;
 }
 function parseJsonl(text) {
   return text.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -1618,7 +1622,7 @@ function prPill(pr, ms) {
   const st = PR_LABEL[pr.state] ? pr.state : "open";
   const text = `${ms ? `${esc(ms)} ` : ""}#${esc(pr.number)} ${PR_LABEL[st]}`;
   const tip = `title="${ms ? `${esc(ms)} · ` : ""}PR #${esc(pr.number)} ${st}"`, url = safeUrl(pr.url);
-  return url ? `<a class="pr ${st}" href="${esc(url)}" target="_blank" rel="noopener" ${tip}>${text}</a>` : `<span class="pr ${st}" ${tip}>${text}</span>`;
+  return url ? `<a class="pr ${st}" href="${esc(url)}" target="_blank" rel="noopener"${hint(`Open ${ms ? `${ms}'s ` : ""}PR #${pr.number} (${st}) in a new tab`)}>${text}</a>` : `<span class="pr ${st}" ${tip}>${text}</span>`;
 }
 const msRepoRows = (m) => msRepos(m).map((r) => ({ repo: r.repo, prs: r.pr ? [{ pr: r.pr }] : [] }));
 function epicRepoRows(milestones) {
@@ -1658,10 +1662,10 @@ const runPeople = () => [...new Set([...Object.keys(S.project?.people || {}), S.
 const stillBuilding = (m) => (m.stories || []).some((s) => ["working", "approval"].includes(s.status));
 function ownerMenu(m) {
   const busy = stillBuilding(m), owner = m.owner || "";
-  const row = (who, label) => `<button role="menuitemradio" aria-checked="${owner === who}" data-give="${esc(msRef(m))}" data-to="${esc(who)}"${busy ? " disabled" : ""}>${who ? ownerDot(who, who) : `<span class="owner dot none">–</span>`}<span>${esc(label)}</span>${owner === who ? `<b class="tick">✓</b>` : ""}</button>`;
+  const row = (who, label) => `<button role="menuitemradio" aria-checked="${owner === who}" data-give="${esc(msRef(m))}" data-to="${esc(who)}"${busy ? ` disabled${hint(`${m.id} is building: stop it first`)}` : hint(who ? `Give ${m.id} to ${isMe(who) ? "yourself" : who}` : `Unassign ${m.id}`)}>${who ? untitled(ownerDot(who, who)) : `<span class="owner dot none">–</span>`}<span>${esc(label)}</span>${owner === who ? `<b class="tick">✓</b>` : ""}</button>`;
   return `<div class="owner-menu" role="menu" aria-label="Owner of ${esc(m.id)}">${busy ? `<div class="owner-note">${esc(m.id)} is building: stop it first</div>` : ""}${[...new Set([...runPeople(), owner].filter(Boolean))].sort().map((who) => row(who, isMe(who) ? `${who} (you)` : who)).join("")}${owner ? row("", "Unassign") : ""}</div>`;
 }
-const ownerMenuBtn = (m, chip, where = "") => !canAct() ? chip : `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}" title="Change who owns ${esc(m.id)}, or unassign it">${chip}</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>`;
+const ownerMenuBtn = (m, chip, where = "") => !canAct() ? chip : `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}"${hint(m.owner ? `Change who owns ${m.id} (now ${isMe(m.owner) ? "you" : m.owner})` : `Change who owns ${m.id}`)}>${untitled(chip)}</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>`;
 const ownerOrClaim = (m, chip) => ((c) => (c ? ownerMenuBtn(m, c) : claimBtn(m)))(ownerChip(m, chip));
 function setOwnerMenu(id) { S.ownerMenu = id; render(); }
 async function setRunsMenu(open) {
@@ -1705,7 +1709,7 @@ function seeHanded() {
 function handedBanner() {
   const list = handedToMe();
   if (!list.length) return "";
-  return `<div class="banner needs handed"><span class="label"><span class="pulse amber"></span>Given to you</span><div class="chips">${list.map((e) => `<span class="wchip" data-reveal="${esc(e.milestone)}"><b>${esc(e.milestone)}</b> from ${esc(e.by)}</span>`).join("")}</div><button class="btn ghost" data-handed-done>Got it</button></div>`;
+  return `<div class="banner needs handed"><span class="label"><span class="pulse amber"></span>Given to you</span><div class="chips">${list.map((e) => `<span class="wchip" data-reveal="${esc(e.milestone)}"${showOnMap(e.milestone)}><b>${esc(e.milestone)}</b> from ${esc(e.by)}</span>`).join("")}</div><button class="btn ghost" data-handed-done title="Dismiss this note">Got it</button></div>`;
 }
 async function giveMs(id, to) {
   setOwnerMenu(null);
@@ -1727,7 +1731,7 @@ function renderPeople() {
   el.innerHTML = people.sort(([a], [b]) => isMe(b) - isMe(a) || a.localeCompare(b)).map(([who, p]) => {
     const ms = typeof p?.active === "string" ? p.active : p?.active?.milestone;
     const known = ms && S.project && epicOfMs(ms);
-    const on = ms ? (known ? `<a data-reveal="${esc(ms)}">${esc(ms)}</a>` : esc(ms)) : `<span class="muted">idle</span>`;
+    const on = ms ? (known ? `<a data-reveal="${esc(ms)}"${showOnMap(ms)}>${esc(ms)}</a>` : esc(ms)) : `<span class="muted">idle</span>`;
     return `<span class="who ${isMe(who) ? "me" : ""}" title="${esc(ms ? `${who} is on ${ms}` : `${who} has no active milestone`)}"><b>${personName(who)}</b>${on}</span>`;
   }).join("");
 }
@@ -1915,37 +1919,37 @@ const overlapsOf = (m) => [...waveOverlaps(m), ...crossOf(m)];
 function overlapPills(m) {
   const by = dict();
   for (const p of crossOf(m)) (by[p.b.ms] ||= []).push(`${p.a.story} ↔ ${p.b.story}: ${p.paths.join(", ")}`);
-  return Object.entries(by).map(([id, lines]) => `<span class="badge overlaps" data-reveal="${esc(id)}" title="${esc(lines.join("\n"))}">Overlaps ${esc(id)}</span>`).join("");
+  return Object.entries(by).map(([id, lines]) => `<span class="badge overlaps" data-reveal="${esc(id)}" title="${esc(`Show ${id} on the map\n${lines.join("\n")}`)}">Overlaps ${esc(id)}</span>`).join("");
 }
 function overlapSec(m) {
   const pairs = overlapsOf(m);
   if (!pairs.length) return "";
-  const story = (r) => `<a data-open="${esc(r.ms)}" data-story="${esc(r.story)}">${esc(r.story)}</a>`;
-  const other = (r) => (r.ms === m.id ? "" : `<a data-reveal="${esc(r.ms)}">${esc(r.ms)}</a> `);
+  const story = (r) => `<a data-open="${esc(r.ms)}" data-story="${esc(r.story)}"${openHint(r.story)}>${esc(r.story)}</a>`;
+  const other = (r) => (r.ms === m.id ? "" : `<a data-reveal="${esc(r.ms)}"${showOnMap(r.ms)}>${esc(r.ms)}</a> `);
   return `<div class="sec"><h3>Overlaps</h3>${pairs.map((p) => `<div class="clash"><span>${story(p.a)} ↔ ${other(p.b)}${story(p.b)}</span><span class="clash-files mono">${p.paths.map(esc).join("<br>")}</span></div>`).join("")}</div>`;
 }
 const depsLeft = (m, all) => (m.deps || []).map((d) => ({ id: moveChain(String(d), all).at(-1), was: String(d) }))
   .filter((w, i, on) => w.id !== String(m.id) && all[w.id] && !finished(w.id, all) && on.findIndex((x) => x.id === w.id) === i);
 const fullStatus = (x, map) => (x.status !== "todo" ? x.status : !depsLeft(x, map).length ? "ready" : "waiting");
-const movedPill = (m, all) => (m.movedTo == null ? "" : ((to) => `<span class="badge moved"${all[to] ? ` data-reveal="${esc(to)}"` : ""}>Moved to ${esc(to)}</span>`)(String(m.movedTo)));
+const movedPill = (m, all) => (m.movedTo == null ? "" : ((to) => `<span class="badge moved"${all[to] ? ` data-reveal="${esc(to)}"${showOnMap(to)}` : ""}>Moved to ${esc(to)}</span>`)(String(m.movedTo)));
 const includesLine = (m) => (Array.isArray(m.includes) && m.includes.length ? `<div class="fincl">includes ${esc(m.includes.join(", "))}</div>` : "");
 const infraTag = (m) => (m.cut?.valuable === false && m.cut.kept ? `<span class="infra" title="${esc(m.cut.kept)}">infra</span>` : "");
 const decisionMap = () => dict((Array.isArray(S.project?.decisions) ? S.project.decisions : []).filter((d) => d && typeof d === "object" && typeof d.id === "string").map((d) => [d.id, d]));
 const decisionOwner = (d) => (d.owner ? ownerDot(d.owner, isMe(d.owner) ? `Yours (${d.owner}): you are settling it` : `${d.owner} is settling it`) : "");
-const affectsLine = (d, all) => (Array.isArray(d.affects) && d.affects.length ? `<span class="dmeta">affects ${d.affects.map((a) => (typeof a === "string" && all[a] ? `<a data-reveal="${esc(a)}">${esc(a)}</a>` : esc(a))).join(", ")}</span>` : "");
-const closedDecisionRow = (d) => `<div class="fclosed" data-decision="${esc(d.id)}" tabindex="0"><span class="sid">${esc(d.id)}</span><span class="title">${esc(d.question)}</span><span class="dtype">${esc(d.status)}</span>${d.outcome ? `<span class="dmeta">${esc(d.outcome)}</span>` : ""}</div>`;
+const affectsLine = (d, all) => (Array.isArray(d.affects) && d.affects.length ? `<span class="dmeta">affects ${d.affects.map((a) => (typeof a === "string" && all[a] ? `<a data-reveal="${esc(a)}"${showOnMap(a)}>${esc(a)}</a>` : esc(a))).join(", ")}</span>` : "");
+const closedDecisionRow = (d) => `<div class="fclosed" data-decision="${esc(d.id)}" tabindex="0"${openHint(d.id)}><span class="sid">${esc(d.id)}</span><span class="title">${esc(d.question)}</span><span class="dtype">${esc(d.status)}</span>${d.outcome ? `<span class="dmeta">${esc(d.outcome)}</span>` : ""}</div>`;
 function decisionStrip(E, decs, all) {
   const mine = Object.values(decs).filter((d) => d.epic === E.id);
   if (!mine.length) return "";
   const blockers = (d) => (Array.isArray(d.blockedBy) ? d.blockedBy : []).filter((b) => typeof b === "string" && decs[b]?.status === "open");
   const front = (d) => !d.owner && !blockers(d).length;
   const open = mine.filter((d) => d.status === "open"), shut = mine.filter((d) => d.status !== "open"), showShut = S.decisionsClosed?.has(E.id);
-  const cards = [...open.filter(front), ...open.filter((d) => !front(d))].map((d) => `<div class="fdec${front(d) ? " frontier" : ""}" data-decision="${esc(d.id)}" tabindex="0"><div class="ftop"><span class="sid">${esc(d.id)}</span><span class="dtype">${esc(d.type)}</span>${decisionOwner(d)}</div><span class="title">${esc(d.question)}</span>${blockers(d).length ? `<span class="dmeta">blocked by ${esc(blockers(d).join(", "))}</span>` : ""}${d.missing ? `<span class="dmeta">missing: ${esc(d.missing)}</span>` : ""}${affectsLine(d, all)}</div>`).join("");
-  const toggle = shut.length ? ` · <button class="dclosed" data-decisions-closed="${esc(E.id)}" aria-expanded="${!!showShut}">${shut.length} closed</button>` : "";
+  const cards = [...open.filter(front), ...open.filter((d) => !front(d))].map((d) => `<div class="fdec${front(d) ? " frontier" : ""}" data-decision="${esc(d.id)}" tabindex="0"${openHint(d.id)}><div class="ftop"><span class="sid">${esc(d.id)}</span><span class="dtype">${esc(d.type)}</span>${decisionOwner(d)}</div><span class="title">${esc(d.question)}</span>${blockers(d).length ? `<span class="dmeta">blocked by ${esc(blockers(d).join(", "))}</span>` : ""}${d.missing ? `<span class="dmeta">missing: ${esc(d.missing)}</span>` : ""}${affectsLine(d, all)}</div>`).join("");
+  const toggle = shut.length ? ` · <button class="dclosed" data-decisions-closed="${esc(E.id)}" aria-expanded="${!!showShut}"${hint(`${showShut ? "Hide" : "Show"} ${E.id}'s closed decisions`)}>${shut.length} closed</button>` : "";
   return `<div class="fdecs"><span class="dhead">Decisions · ${open.length} open${toggle}</span>${cards}${showShut ? shut.map(closedDecisionRow).join("") : ""}</div>`;
 }
 const externalWhy = (m) => (m.status === "external" && m.waitingOn ? `<span class="fwhy">${esc(m.waitingOn)}</span>` : "");
-const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(msRef(m))}">Plan</button></span>` : "");
+const planBtns = (m) => (orch() ? `<span class="fplan"><button class="btn" data-act="plan" data-id="${esc(msRef(m))}"${hint(`Ask the orchestrator to plan ${m.id}`)}>Plan</button></span>` : "");
 function fullMs(m, all) {
   const st = fullStatus(m, all), stories = m.stories || [];
   const merged = stories.filter(isMerged).length;
@@ -1972,9 +1976,9 @@ function fullMs(m, all) {
   const dots = stories.length ? `<span class="fdots" role="img" aria-label="${esc(dotSummary(dotted.map(([, st]) => dotWord(st))))}">${shown.map(([s, st]) => `<i class="${esc(st)}" data-ms="${esc(m.id)}" data-story="${esc(s.id)}" title="${esc(`${s.id} · ${s.title} · ${dotWord(st)}`)}"></i>`).join("")}${more}</span>` : "";
   const expands = canExpand(m) && hasBody(m);
   const go = expands ? `data-expand-ms="${esc(msRef(m))}"` : `data-open="${esc(msRef(m))}"`;
-  const title = expands ? `<button class="title" data-open="${esc(msRef(m))}">${esc(m.title)}</button>` : `<span class="title">${esc(m.title)}</span>`;
-  const sid = expands ? `<span class="sid" data-open="${esc(msRef(m))}">${esc(m.id)}</span>` : `<span class="sid">${esc(m.id)}</span>`;
-  return `<div class="fms ${cls}${isResearch(m) ? " research" : ""}" ${go} data-id="${esc(m.id)}" tabindex="0"${expands ? ` aria-expanded="false"` : ""}><div class="ftop"><span class="fid"><span class="fidrow">${sid}${prioPill(m)}${infraTag(m)}</span>${ownerOrClaim(m)}</span><span class="ftools">${asanaBtn(m, true)}</span></div>${title}${msCardRepos(m)}<div class="foot">${foot}${waitPills(m)}${overlapPills(m)}</div>${includesLine(m)}${st === "done" ? cardCost(m) : ""}${dots}</div>`;
+  const title = expands ? `<button class="title" data-open="${esc(msRef(m))}"${openHint(m.id)}>${esc(m.title)}</button>` : `<span class="title">${esc(m.title)}</span>`;
+  const sid = expands ? `<span class="sid" data-open="${esc(msRef(m))}"${openHint(m.id)}>${esc(m.id)}</span>` : `<span class="sid">${esc(m.id)}</span>`;
+  return `<div class="fms ${cls}${isResearch(m) ? " research" : ""}" ${go}${expands ? hint(`Expand ${m.id} to its stories`) : openHint(m.id)} data-id="${esc(m.id)}" tabindex="0"${expands ? ` aria-expanded="false"` : ""}><div class="ftop"><span class="fid"><span class="fidrow">${sid}${prioPill(m)}${infraTag(m)}</span>${ownerOrClaim(m)}</span><span class="ftools">${asanaBtn(m, true)}</span></div>${title}${msCardRepos(m)}<div class="foot">${foot}${waitPills(m)}${overlapPills(m)}</div>${includesLine(m)}${st === "done" ? cardCost(m) : ""}${dots}</div>`;
 }
 function cardCost(m) {
   const c = msCost(m), line = costLine(c, { wall: false, here: "", time: shortDur });
@@ -2006,19 +2010,20 @@ function statusPick(m, badge) {
   if (!canAct() || !canSetState(m)) return badge;
   const now = stateOf(m), ref = msRef(m), open = S.statePick === ref;
   const item = ([to, cls, label, why]) => (to
-    ? `<button role="menuitemradio" aria-checked="${now === to}" data-state-to="${to}" data-state-of="${esc(ref)}"><span class="badge ${cls}">${label}</span>${now === to ? `<b class="tick">✓</b>` : to === "open" ? "<small>reopens it</small>" : ""}</button>`
-    : `<button class="derived" disabled><span class="badge ${cls}">${label}</span><small>${why}</small></button>`);
+    ? `<button role="menuitemradio" aria-checked="${now === to}" data-state-to="${to}" data-state-of="${esc(ref)}"${hint(now === to ? `${m.id} is ${label} now` : `Set ${m.id} to ${label}`)}><span class="badge ${cls}">${label}</span>${now === to ? `<b class="tick">✓</b>` : to === "open" ? "<small>reopens it</small>" : ""}</button>`
+    : `<button class="derived" disabled${hint(`Can't pick ${label}: ${why}`)}><span class="badge ${cls}">${label}</span><small>${why}</small></button>`);
   const menu = `<div class="prio-pick-menu state-menu" role="menu" aria-label="Status of ${esc(m.id)}"><span class="mhead">Status</span>${STATUS_ITEMS.map(item).join("")}<p class="foot-note">${STATUS_NOTE}</p></div>`;
-  return `<span class="state-wrap"><button class="state-pick" data-state-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}" title="Change the status">${badge}</button>${open ? menu : ""}</span>`;
+  return `<span class="state-wrap"><button class="state-pick" data-state-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}"${hint(`Change ${m.id}'s status`)}>${untitled(badge)}</button>${open ? menu : ""}</span>`;
 }
 function setStatePick(id) { S.statePick = id; S.prioPick = null; render(); }
 function prioPick(ref, x) {
   const now = PRIO[x?.priority] ? x.priority : "", open = S.prioPick === ref;
   const pill = (v) => prioPill({ priority: v }) || `<span class="prio nice" title="Nice to have">Nice to have</span>`;
+  const label = (v) => (PRIO[v] ? `${PRIO[v]} have` : "Nice to have");
   if (!canAct()) return pill(now);
-  const prios = PICKS.map(([v]) => `<button role="menuitemradio" aria-checked="${now === v}" data-prio="${v}" data-prio-of="${esc(ref)}">${pill(v)}${now === v ? `<b class="tick">✓</b>` : ""}</button>`).join("");
+  const prios = PICKS.map(([v]) => `<button role="menuitemradio" aria-checked="${now === v}" data-prio="${v}" data-prio-of="${esc(ref)}"${hint(`Set ${ref.replace(/^epic\//, "")} to ${label(v)}`)}>${untitled(pill(v))}${now === v ? `<b class="tick">✓</b>` : ""}</button>`).join("");
   const menu = `<div class="prio-pick-menu" role="menu" aria-label="Priority of ${esc(ref.replace(/^epic\//, ""))}">${prios}</div>`;
-  return `<span class="prio-wrap"><button class="prio-pick" data-prio-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}" title="Change the priority">${pill(now)}</button>${open ? menu : ""}</span>`;
+  return `<span class="prio-wrap"><button class="prio-pick" data-prio-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}"${hint(`Change ${ref.replace(/^epic\//, "")}'s priority`)}>${untitled(pill(now))}</button>${open ? menu : ""}</span>`;
 }
 function setPrioPick(ref) { S.prioPick = ref; S.statePick = null; render(); }
 async function setPriority(ref, level) {
@@ -2052,10 +2057,10 @@ function openHead(m, foot) {
   const working = stories.filter((s) => ["working", "approval"].includes(s.status)).map((s) => s.id);
   const E = S.project.epics.find((x) => (x.milestones || []).includes(m));
   const build = !orch() || !isBuilding(m) || stories.every(isMerged) ? ""
-    : msBuildAll(m) ? `<button class="btn ghost" data-act="stop" data-id="${esc(msRef(m))}">Stop after this wave</button>`
-    : `<button class="btn" data-act="build-all" data-id="${esc(msRef(m))}">Build all</button>`;
+    : msBuildAll(m) ? `<button class="btn ghost" data-act="stop" data-id="${esc(msRef(m))}"${hint(`Stop building ${m.id} once this wave lands`)}>Stop after this wave</button>`
+    : `<button class="btn" data-act="build-all" data-id="${esc(msRef(m))}"${hint(`Build every wave of ${m.id}, one after another`)}>Build all</button>`;
   const stat = stories.length ? `<span class="ostat"><b>${merged}</b> of ${stories.length} merged${working.length ? ` · <span class="owork">Working on ${esc(working.join(", "))}</span>` : ""}</span>` : "";
-  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true">▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(msRef(m))}">${esc(m.id)}</span>${prioPick(msRef(m), m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(msRef(m))}" tabindex="0">${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
+  return `<div class="ohead"><button class="ocollapse" data-collapse aria-expanded="true"${hint(`Fold ${m.id} back to its card`)}>▾ Collapse</button><span class="fid"><span class="fidrow"><span class="sid" data-open="${esc(msRef(m))}"${openHint(m.id)}>${esc(m.id)}</span>${prioPick(msRef(m), m)}${infraTag(m)}${ownerOrClaim(m, ownerPill)}<span class="oepic">${esc(E?.title || "")}</span></span><span class="title otitle" data-open="${esc(msRef(m))}" tabindex="0"${openHint(m.id)}>${esc(m.title)}</span>${msDesc(m)}${msCardRepos(m)}${foot || waits ? `<div class="foot">${foot}${waits}</div>` : ""}${includesLine(m)}</span><span class="oside">${stat}<span class="ftools">${mockBtn(m)}${dsBtn(m)}${asanaBtn(m, true)}</span>${build}</span></div>`;
 }
 function keeps(ms, story) {
   const n = needsTarget();
@@ -2109,12 +2114,12 @@ function treeEdges(m, foldedIds) {
 }
 function msTree(m, map) {
   const { rows, n, folded } = treeView(m), id = esc(msRef(m)), merged = rows.slice(0, n).flatMap(([, w]) => w), total = (m.stories || []).length;
-  if (!rows.length) return `<div class="mtree" data-ms="${id}"><div class="mfold"><span class="mfl">All ${total} ${total === 1 ? "story" : "stories"} finished</span><button class="ocollapse" data-hide-finished>Show</button></div></div>`;
+  if (!rows.length) return `<div class="mtree" data-ms="${id}"><div class="mfold"><span class="mfl">All ${total} ${total === 1 ? "story" : "stories"} finished</span><button class="ocollapse" data-hide-finished title="Show finished stories and milestones">Show</button></div></div>`;
   const wave = ([i, w]) => `<div class="mwave"><span class="mwl">Wave ${i + 1}${w.length > 1 ? ` · ${w.length} in parallel` : ""}</span><div class="mrow">${w.map((s) => storyCard(m, s, map)).join("")}</div></div>`;
-  const chip = (s) => `<span class="fchip${isSel(msRef(m), s.id) ? " sel" : ""}" data-open="${id}" data-story="${esc(s.id)}" tabindex="0"><b>${esc(s.id)}</b> ${esc(s.title)}</span>`;
+  const chip = (s) => `<span class="fchip${isSel(msRef(m), s.id) ? " sel" : ""}" data-open="${id}" data-story="${esc(s.id)}" tabindex="0"${openHint(s.id)}><b>${esc(s.id)}</b> ${esc(s.title)}</span>`;
   const fold = !n ? "" : folded
-    ? `<div class="mfold"><div class="mfh"><span class="mfl"><b>${n > 1 ? `Waves 1–${n}` : "Wave 1"}</b> · ${merged.length} merged</span><button class="ocollapse" data-unfold="${id}" aria-expanded="false">Show ▸</button></div><span class="fchips">${merged.map(chip).join("")}</span></div>`
-    : `<div class="mrefold"><button class="ocollapse" data-unfold="${id}" aria-expanded="true">Fold merged waves ▴</button></div>`;
+    ? `<div class="mfold"><div class="mfh"><span class="mfl"><b>${n > 1 ? `Waves 1–${n}` : "Wave 1"}</b> · ${merged.length} merged</span><button class="ocollapse" data-unfold="${id}" aria-expanded="false" title="Show the merged waves">Show ▸</button></div><span class="fchips">${merged.map(chip).join("")}</span></div>`
+    : `<div class="mrefold"><button class="ocollapse" data-unfold="${id}" aria-expanded="true" title="Fold the merged waves into one row">Fold merged waves ▴</button></div>`;
   return `<div class="mtree" data-ms="${id}">${fold}${(folded ? rows.slice(n) : rows).map(wave).join("")}</div>`;
 }
 function toggleFold(id) {
@@ -2127,7 +2132,7 @@ function toggleFold(id) {
 function msBody(m) {
   const stories = m.stories || [], arts = m.artifacts || [];
   if (stories.length) return msTree(m, storyIndex(m));
-  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(msRef(m))}" data-story="A${i + 1}" tabindex="0"><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
+  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(msRef(m))}" data-story="A${i + 1}" tabindex="0"${hint(`Open ${a.name || "this artifact"}`)}><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
 }
 function storyBadge(m, s, st, map) {
   const wait = esc(depsOf(s).filter((d) => map[d]?.status !== "done").join(", "));
@@ -2144,9 +2149,9 @@ function storyBadge(m, s, st, map) {
 }
 function storyCard(m, s, map) {
   const st = viewStatus(s, map, msRef(m)), sk = key(msRef(m), s.id);
-  const assign = st === "ready" && isBuilding(m) && orch() ? `<button class="btn" data-act="assign" data-id="${esc(sk)}" title="Assign subagent">Assign</button>` : "";
+  const assign = st === "ready" && isBuilding(m) && orch() ? `<button class="btn" data-act="assign" data-id="${esc(sk)}"${hint(`Queue ${s.id} for the orchestrator to build`)}>Assign</button>` : "";
   const act = st === "elsewhere" ? releaseBtn(sk) : ["working", "approval", "failed"].includes(st) ? agentLink(s) : "";
-  return `<div class="node compact ${esc(st)}${isSel(msRef(m), s.id) ? " sel" : ""}" data-open="${esc(msRef(m))}" data-story="${esc(s.id)}" tabindex="0"><div class="top"><span class="sid">${esc(s.id)}</span></div><span class="title">${esc(s.title)}</span><div class="foot">${assign || storyBadge(m, s, st, map)}${act}</div></div>`;
+  return `<div class="node compact ${esc(st)}${isSel(msRef(m), s.id) ? " sel" : ""}" data-open="${esc(msRef(m))}" data-story="${esc(s.id)}" tabindex="0"${openHint(s.id)}><div class="top"><span class="sid">${esc(s.id)}</span></div><span class="title">${esc(s.title)}</span><div class="foot">${assign || storyBadge(m, s, st, map)}${act}</div></div>`;
 }
 function renderFull() {
   const P = S.project, open = S.epic;
@@ -2165,7 +2170,7 @@ function renderFull() {
     const rs = kept.filter(isResearch), answered = rs.filter((x) => x.status === "done").length;
     const now = ms.find((x) => x.status === "working"), going = ms.filter((x) => x.status === "working").length;
     const pct = (n) => (ms.length ? (100 * n) / ms.length : 0);
-    return `<div class="fepic" data-epic-sheet="${esc(E.id)}" tabindex="0"><span class="eyebrow">${E.quest ? esc(E.quest) : "Epic"}${prioPill(E)}<span class="ftools">${mockBtn(E)}${dsBtn(E)}${asanaBtn(E, true) || (E.quest ? "" : linkBtn(E.id))}</span></span><span class="title">${esc(E.title)}</span><div class="fbar"><i class="d" style="width:${pct(landed)}%"></i><i class="w" style="width:${pct(going)}%"></i></div><span class="fsub">${ms.length ? `${landed} of ${ms.length} landed` : "Nothing planned yet"}${rs.length ? ` · ${answered} of ${rs.length} research answered` : ""}${now ? ` · ${esc(now.id)} ${esc(phaseLabel(now.phase))}` : ""}</span></div>`;
+    return `<div class="fepic" data-epic-sheet="${esc(E.id)}" tabindex="0" title="Open this epic's details"><span class="eyebrow">${E.quest ? esc(E.quest) : "Epic"}${prioPill(E)}<span class="ftools">${mockBtn(E)}${dsBtn(E)}${asanaBtn(E, true) || (E.quest ? "" : linkBtn(E.id))}</span></span><span class="title">${esc(E.title)}</span><div class="fbar"><i class="d" style="width:${pct(landed)}%"></i><i class="w" style="width:${pct(going)}%"></i></div><span class="fsub">${ms.length ? `${landed} of ${ms.length} landed` : "Nothing planned yet"}${rs.length ? ` · ${answered} of ${rs.length} research answered` : ""}${now ? ` · ${esc(now.id)} ${esc(phaseLabel(now.phase))}` : ""}</span></div>`;
   }).join("")}`;
   const om = openMs();
   renderCollapsed();
@@ -2297,8 +2302,8 @@ function waitBanner() {
   return msList().filter((m) => waitingOn(m).length && mineOrNobody(m.id)).map((m) => {
     const on = waitingOn(m), reason = on.map((w) => w.reason).filter(Boolean).join("; ");
     const plan = orch() ? on.filter((w) => all[w.id] && [...UNSTARTED, "todo", "ready"].includes(all[w.id].status))
-      .map((w) => `<button class="btn" data-act="plan" data-id="${esc(msRef(all[w.id]))}">Plan ${esc(w.id)}</button>`).join("") : "";
-    const go = !orch() ? "" : proceedAsked(m) ? `<span class="sub">Going ahead requested</span>` : `<button class="btn ghost" data-act="proceed" data-id="${esc(msRef(m))}">Go ahead</button>`;
+      .map((w) => `<button class="btn" data-act="plan" data-id="${esc(msRef(all[w.id]))}"${hint(`Ask the orchestrator to plan ${w.id}`)}>Plan ${esc(w.id)}</button>`).join("") : "";
+    const go = !orch() ? "" : proceedAsked(m) ? `<span class="sub">Going ahead requested</span>` : `<button class="btn ghost" data-act="proceed" data-id="${esc(msRef(m))}"${hint(`Carry on with ${m.id} now and mock what's missing`)}>Go ahead</button>`;
     return `<div class="banner needs waitfor"><span class="label"><span class="pulse amber"></span>${esc(m.id)}'s planning recommends doing ${esc(waitIds(on))} first${reason ? ":" : ""}</span>${reason ? `<span class="sub">${esc(reason)}</span>` : ""}${plan || go ? `<div class="chips">${plan}${go}</div>` : ""}</div>`;
   }).join("");
 }
@@ -2344,7 +2349,7 @@ function renderBanner() {
   } else {
     const next = ms.filter((m) => [...UNSTARTED, "todo"].includes(m.status)).sort((a, b) => Number(waitersOf(b.id).length > 0) - Number(waitersOf(a.id).length > 0));
     html = foldPanel("idle", "idle", `<span class="label">Idle</span><span class="sub">${ms.filter((m) => m.status === "done").length} milestones landed · next: pick one to plan</span>`,
-      `<div class="chips">${next.map((m) => `<span class="wchip" data-open="${esc(m.id)}"><b>${esc(m.id)}</b> ${esc(m.title)} <span class="cycle">· ${esc(m.status)}</span></span>`).join("")}</div>`);
+      `<div class="chips">${next.map((m) => `<span class="wchip" data-open="${esc(m.id)}"${openHint(m.id)}><b>${esc(m.id)}</b> ${esc(m.title)} <span class="cycle">· ${esc(m.status)}</span></span>`).join("")}</div>`);
   }
   $("banner").innerHTML = needsBanner() + handedBanner() + waitBanner() + digestBanner() + assumedBanner() + html;
 }
@@ -2380,12 +2385,12 @@ function needsBanner() {
   if (!prs.length && !n) return "";
   const { ms: nms, story: nid } = needsTarget();
   const ids = [...new Set([...prs.map((pr) => pr.ms), ...(nms ? [nms] : [])])];
-  const story = nid && nms ? `<span class="wchip" data-open="${esc(nms)}" data-story="${esc(nid)}" data-scroll><b>${esc(nid)}</b> open story ›</span>` : "";
+  const story = nid && nms ? `<span class="wchip" data-open="${esc(nms)}" data-story="${esc(nid)}" data-scroll${openHint(nid)}><b>${esc(nid)}</b> open story ›</span>` : "";
   const looked = (pr) => ((who) => (who.length ? ` <span class="cycle">· ${who.map(personName).join(", ")} looked at it</span>` : ""))(lookedBy(pr));
-  const tick = (pr) => (canAct() && colleaguesPr(pr) ? `<label class="looked" title="Tells ${personName(pr.owner)} and hides it here until the PR changes"><input type="checkbox" data-looked="${esc(prKey(pr.ms, pr.repo, pr.number))}">Looked</label>` : "");
-  const chips = prs.map((pr) => ((url, text) => `<span class="wchip pr-chip">${url ? `<a class="pr-link" href="${esc(url)}" target="_blank" rel="noopener">${text} <span class="cycle">· draft ↗</span>${looked(pr)}</a>` : `<span class="pr-link">${text} <span class="cycle">· draft</span>${looked(pr)}</span>`}${tick(pr)}</span>`)(
+  const tick = (pr) => (canAct() && colleaguesPr(pr) ? `<label class="looked" title="Mark it looked at: tells ${personName(pr.owner)} and hides it here until the PR changes"><input type="checkbox" data-looked="${esc(prKey(pr.ms, pr.repo, pr.number))}">Looked</label>` : "");
+  const chips = prs.map((pr) => ((url, text) => `<span class="wchip pr-chip">${url ? `<a class="pr-link" href="${esc(url)}" target="_blank" rel="noopener"${hint(`Open ${pr.ms} #${pr.number} in a new tab`)}>${text} <span class="cycle">· draft ↗</span>${looked(pr)}</a>` : `<span class="pr-link">${text} <span class="cycle">· draft</span>${looked(pr)}</span>`}${tick(pr)}</span>`)(
     safeUrl(pr.url), `<b>${esc(pr.ms)}</b>${pr.repo ? ` ${esc(pr.repo)}` : ""} #${esc(pr.number)}`)).join("")
-    + story + ids.map((id) => `<span class="wchip" data-reveal="${esc(id)}"><b>${esc(id)}</b> go to milestone in map ›</span>`).join("");
+    + story + ids.map((id) => `<span class="wchip" data-reveal="${esc(id)}"${showOnMap(id)}><b>${esc(id)}</b> go to milestone in map ›</span>`).join("");
   const what = prs.length ? ` · ${prs.length === 1 ? "a draft PR" : `${prs.length} draft PRs`}` : "";
   return `<div class="banner needs"><span class="label"><span class="pulse amber"></span>Needs you${what}</span><span class="sub">${n ? esc(n.reason) : "Review it, then mark it ready or ask for changes"}</span><div class="chips">${chips}</div></div>`;
 }
@@ -2401,7 +2406,7 @@ function renderHuman() {
   el.title = `Hours ${h.hours.days} ${h.hours.from}–${h.hours.to}. Away, the orchestrator keeps going on its own and records each decision for you to review.`;
   const states = [["available", "Available", "At your desk: the orchestrator asks you its questions"], ["mobile", "Mobile", "On your phone: questions only when they block, pictures instead of Podium links"], ["unavailable", "Away", "The orchestrator decides on its own and records each decision for you"]];
   el.innerHTML = states.map(([m, label, tip]) => `<button class="${h.mode === m ? "state" : ""} ${m}" data-act="human" data-id="${m}" title="${tip}"><i></i>${label}${h.mode === m && end ? `<span class="until">until ${esc(end)}</span>` : ""}</button>`).join("")
-    + (h.source === "toggle" ? `<button class="flip" data-act="human" data-id="auto">Use hours</button>` : "");
+    + (h.source === "toggle" ? `<button class="flip" data-act="human" data-id="auto" title="Follow your working hours again">Use hours</button>` : "");
 }
 const assumptionName = (id) => {
   const a = (S.project?.assumptions || []).find((x) => x.n === id);
@@ -2414,14 +2419,14 @@ function assumedBanner() {
   const items = open.map((a) => {
     const p = S.settling?.[a.n], on = S.expanded?.has(a.n);
     const act = !canAct() ? "" : p ? `<span class="settled ${p}">${word[p]}</span>`
-      : `<span class="settle"><button class="btn" data-settle="confirm" data-id="${esc(a.n)}">Confirm</button><button class="btn ghost" data-settle="reverse" data-id="${esc(a.n)}">Reverse…</button></span>`;
-    const more = on ? `<div class="more"><div><span class="k">Question</span>${a.story ? `<a data-open="${esc(a.milestone || S.project.active?.milestone || "")}" data-story="${esc(a.story)}">${esc(a.story)}</a> · ` : ""}${esc(a.question)}</div><div><span class="k">Decided</span><b>${esc(a.choice)}</b></div><div><span class="k">Why</span>${esc(a.why)}</div></div>` : "";
-    return `<li class="${on ? "open" : ""}"><div class="row" data-expand="${esc(a.n)}"><span class="q"><b class="aid">${esc(a.label)}</b>${a.shared ? `<span class="ashared" title="Recorded before each person kept their own">shared</span>` : ""}${a.milestone ? `<span class="ams">${esc(a.milestone)}</span>` : ""}${esc(a.short || a.question)}</span>${act}<button class="chev" data-expand="${esc(a.n)}" title="${on ? "Less" : "More"}" aria-expanded="${on}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${more}</li>`;
+      : `<span class="settle"><button class="btn" data-settle="confirm" data-id="${esc(a.n)}" title="Keep the orchestrator's choice">Confirm</button><button class="btn ghost" data-settle="reverse" data-id="${esc(a.n)}" title="Reverse it, and say what it should be instead">Reverse…</button></span>`;
+    const more = on ? `<div class="more"><div><span class="k">Question</span>${a.story ? `<a data-open="${esc(a.milestone || S.project.active?.milestone || "")}" data-story="${esc(a.story)}"${openHint(a.story)}>${esc(a.story)}</a> · ` : ""}${esc(a.question)}</div><div><span class="k">Decided</span><b>${esc(a.choice)}</b></div><div><span class="k">Why</span>${esc(a.why)}</div></div>` : "";
+    return `<li class="${on ? "open" : ""}"><div class="row" data-expand="${esc(a.n)}" title="${on ? "Hide" : "Show"} the details"><span class="q"><b class="aid">${esc(a.label)}</b>${a.shared ? `<span class="ashared" title="Recorded before each person kept their own">shared</span>` : ""}${a.milestone ? `<span class="ams">${esc(a.milestone)}</span>` : ""}${esc(a.short || a.question)}</span>${act}<button class="chev" data-expand="${esc(a.n)}" title="${on ? "Hide" : "Show"} the details" aria-expanded="${on}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${more}</li>`;
   }).join("");
   const left = open.filter((a) => !S.settling?.[a.n]).length;
   return foldPanel("assumed", "assumed", `<span class="label">Decided while you were away · ${left ? `${left} to settle` : "all answered"}</span>`,
     `<span class="sub">Confirm or reverse each; the arrow on the right shows the details</span><ul class="assumed-list">${items}</ul>`,
-    canAct() && left > 1 ? `<button class="btn confirm-all" data-settle="confirm" data-id="all">Confirm all ${left}</button>` : "");
+    canAct() && left > 1 ? `<button class="btn confirm-all" data-settle="confirm" data-id="all" title="Keep every choice the orchestrator made">Confirm all ${left}</button>` : "");
 }
 async function settle(action, id) {
   if (refuseDotted(id)) return;
@@ -2446,7 +2451,7 @@ function workingBanner(working) {
   const chips = working.map(([m, s]) => {
     const [label, n] = s.status === "approval" ? ["Waiting for approval", 0] : doing(m.id, s.id);
     const dot = s.status === "approval" ? `<span class="pulse amber"></span>` : `<span class="pulse"></span>`;
-    return `<span class="wchip" data-open="${esc(m.id)}" data-story="${esc(s.id)}">${dot}<b>${esc(s.id)}</b> ${esc(s.title)} <span class="cycle">· ${esc(label)}${n ? bar3(n) : ""}</span></span>`;
+    return `<span class="wchip" data-open="${esc(m.id)}" data-story="${esc(s.id)}"${openHint(s.id)}>${dot}<b>${esc(s.id)}</b> ${esc(s.title)} <span class="cycle">· ${esc(label)}${n ? bar3(n) : ""}</span></span>`;
   }).join("");
   const ids = [...new Set(working.map(([m]) => m.id))];
   return `<div class="banner working"><span class="label"><span class="pulse"></span>Working on${S.epic.single ? "" : ` · ${esc(ids.join(", "))}`}</span><div class="chips">${chips}</div></div>`;
@@ -2501,16 +2506,16 @@ function renderDs() {
   const redraw = dsDrawing(E) ? `<span class="dsbtn busy"><i></i>Drawing…</span>` : !orch() ? "" : `<button class="btn" data-act="domain-story" data-id="${esc(dsRef(E))}" title="Draw it again from the brief as it is now">Redraw</button>`;
   const picture = s && (hosted ? snapUrl(s.path) : source.url(s.path));
   const acts = [picture && `<a class="btn ghost" href="${esc(picture)}" download${hosted ? `="${esc(s.path.split("/").pop())}"` : ""} title="The picture with the model inside; it imports at egon.io">Download .egn.svg</a>`,
-    s && `<a class="btn ghost" href="https://egon.io" target="_blank" rel="noopener">Open egon.io ↗</a>`,
-    d.questions && (hosted ? (inSnapshot(d.questions) ? `<a class="btn ghost inpage" href="${esc(docRoute(ownerSel(E.id), d.questions))}">Open questions</a>` : deskPill("Open questions"))
-      : `<a class="btn ghost" href="${esc(runHref(d.questions))}" target="_blank" rel="noopener">Open questions</a>`), redraw].filter(Boolean).join("");
+    s && `<a class="btn ghost" href="https://egon.io" target="_blank" rel="noopener" title="Open egon.io in a new tab to import the picture">Open egon.io ↗</a>`,
+    d.questions && (hosted ? (inSnapshot(d.questions) ? `<a class="btn ghost inpage" href="${esc(docRoute(ownerSel(E.id), d.questions))}" title="Open the questions the drawing raised">Open questions</a>` : deskPill("Open questions"))
+      : `<a class="btn ghost" href="${esc(runHref(d.questions))}" target="_blank" rel="noopener" title="Open the questions the drawing raised in a new tab">Open questions</a>`), redraw].filter(Boolean).join("");
   const sc = spec?.scope || {};
   const n = (x) => specOf(x)?.sentences?.length;
-  $("ds-view").innerHTML = `<div class="ds-head"><button class="ds-back" data-ds-back>‹ Back to map</button>
+  $("ds-view").innerHTML = `<div class="ds-head"><button class="ds-back" data-ds-back title="Close the domain story and show the map">‹ Back to map</button>
     <div class="ds-title"><span class="eyebrow">Domain story · ${isEpic(E.id) ? "epic" : `milestone ${esc(E.id)}`}</span><b>${esc(E.title)}</b></div><div class="ds-acts">${acts}</div></div>
-    ${list.length > 1 ? `<div class="ds-tabs">${list.map((x, i) => `<button class="ds-tab ${x === s ? "on" : ""}" data-ds-tab="${i}">${esc(x.title)}${num(n(x)) ? `<span class="n">${num(n(x))}</span>` : ""}</button>`).join("")}</div>` : ""}
+    ${list.length > 1 ? `<div class="ds-tabs">${list.map((x, i) => `<button class="ds-tab ${x === s ? "on" : ""}" data-ds-tab="${i}"${hint(`Show ${x.title}`)}>${esc(x.title)}${num(n(x)) ? `<span class="n">${num(n(x))}</span>` : ""}</button>`).join("")}</div>` : ""}
     ${s ? `<div class="ds-meta">${[sc.granularity, sc.time, sc.purity].filter(Boolean).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}<span>${esc(spec?.description || "")}</span>${d.at ? `<span class="when">drawn ${esc(when(d.at))}</span>` : ""}</div>
-    ${picture ? `<div class="ds-paper ${S.ds.zoom ? "zoom" : ""}" data-ds-zoom><img src="${esc(picture)}" alt="${esc(s.title)}"></div>`
+    ${picture ? `<div class="ds-paper ${S.ds.zoom ? "zoom" : ""}" data-ds-zoom title="${S.ds.zoom ? "Fit the picture to the page" : "Zoom the picture to full size"}"><img src="${esc(picture)}" alt="${esc(s.title)}"></div>`
       : `<div class="ds-paper">${deskPill("This drawing isn't in this snapshot")}</div>`}`
     : `<div class="ds-empty">${d.status === "failed" ? `The last drawing failed: ${esc(d.reason || "no reason given")}` : "Nothing drawn yet"}</div>`}`;
 }
@@ -2537,7 +2542,7 @@ function mockLink(ref, inner, cls = "mocklink") {
   if (hosted) {
     const path = mockPath(ref)?.[1];
     if (!path) return "";
-    return inSnapshot(path) ? `<a class="${cls} inpage" href="${esc(docRoute(S.sel, path))}">${inner}</a>` : deskPill(inner);
+    return inSnapshot(path) ? `<a class="${cls} inpage" href="${esc(docRoute(S.sel, path))}" title="Open the mock">${inner}</a>` : deskPill(inner);
   }
   const h = mockRef(ref);
   if (!h) return "";
@@ -2616,7 +2621,7 @@ const EV = {
   "finding-resolved": ["◎", (e) => (e.resolution === "wontfix" ? "" : "green"), (e) => `${msLink(e.milestone)}${e.resolution === "wontfix" ? `<b>${esc(e.key || "")}</b> won't fix: ${esc(e.why || "")}` : `<b>${esc(e.key || "")}</b> resolved${shortSha(e.sha) ? ` <code>${esc(shortSha(e.sha))}</code>` : ""}${e.repo ? ` in ${esc(e.repo)}` : ""}`}`],
   needs: ["?", "amber", (e) => `${msLink(e.milestone)}Needs you: ${esc(e.reason || e.text || "a decision")}`],
   request: ["⌘", "", (e) => `Podium: ${esc(e.text || "")}`],
-  "domain-story": ["✎", "blue", (e) => ((t) => (e.reason ? `Drawing ${t} failed — ${esc(e.reason)}` : `<a data-ds="${esc(e.epic || e.milestone || "")}">${t}</a> drawn as ${esc(e.count || "")} domain ${e.count === 1 ? "story" : "stories"}`))(esc((S.project && dsOwner(e.epic || e.milestone))?.title || e.epic || e.milestone || "an epic"))],
+  "domain-story": ["✎", "blue", (e) => ((t) => (e.reason ? `Drawing ${t} failed — ${esc(e.reason)}` : `<a data-ds="${esc(e.epic || e.milestone || "")}" title="Open the domain stories">${t}</a> drawn as ${esc(e.count || "")} domain ${e.count === 1 ? "story" : "stories"}`))(esc((S.project && dsOwner(e.epic || e.milestone))?.title || e.epic || e.milestone || "an epic"))],
   human: ["◐", "", (e) => e.mode === "available" ? "You're available — open decisions go to you" : e.mode === "mobile" ? "You're on mobile — only blocking questions, with pictures" : "You're away — the orchestrator decides on its own"],
   assumed: ["◇", "blue", (e) => `${link(e)} Decided: ${esc(e.question || "")} → <b>${esc(e.choice || "")}</b>`],
   denied: ["⊘", "amber", (e) => `${link(e)} permission denied while you're away: ${esc(e.tool || "")} — finding another way`],
@@ -2633,10 +2638,10 @@ function findingText(e) {
 function link(e) {
   if (!e.story) return msLink(e.milestone);
   const pre = multiMs() && e.milestone ? `${esc(e.milestone)} · ` : "";
-  return `<a data-open="${esc(e.milestone || S.project?.active?.milestone || "")}" data-story="${esc(e.story)}">${pre}${esc(e.story)}</a>`;
+  return `<a data-open="${esc(e.milestone || S.project?.active?.milestone || "")}" data-story="${esc(e.story)}"${openHint(e.story)}>${pre}${esc(e.story)}</a>`;
 }
 const multiMs = () => !!S.project && S.project.epics.reduce((n, E) => n + (E.milestones || [1]).length, 0) > 1;
-function msLink(id) { return id && multiMs() ? `<a data-reveal="${esc(id)}">${esc(id)}</a> ` : ""; }
+function msLink(id) { return id && multiMs() ? `<a data-reveal="${esc(id)}"${showOnMap(id)}>${esc(id)}</a> ` : ""; }
 const FEED = {
   all: null,
   decisions: ["assumed", "settled", "needs", "human", "request", "denied", "approval"],
@@ -2664,7 +2669,7 @@ function feedEvents() {
 }
 function renderEvents() {
   const f = S.feedFilter || "all";
-  $("feed-filter").innerHTML = Object.keys(FEED).map((k) => `<button class="${k === f ? "on" : ""}" data-feed="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
+  $("feed-filter").innerHTML = Object.keys(FEED).map((k) => `<button class="${k === f ? "on" : ""}" data-feed="${k}"${hint(k === "all" ? "Show all activity" : `Show only ${k}`)}>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("events").innerHTML = feedEvents().map((e) => {
     const [ico, cls, fn] = EV[e.type] || ["•", "", () => esc(e.text || e.type)];
     return `<li class="ev"><span class="ico ${typeof cls === "function" ? cls(e) : cls}">${typeof ico === "function" ? ico(e) : ico}</span><div><div>${fn(e)}</div><div class="meta">${esc(when(e.at))}${e.by ? ` · ${personName(e.by)}` : ""}</div></div></li>`;
@@ -2686,18 +2691,18 @@ function digestBanner() {
   const of = (...t) => ev.filter((e) => t.includes(e.type));
   const id = (e) => `${e.milestone || ""}/${e.story}`;
   const uniq = (list) => [...new Map(list.filter((e) => e.story).map((e) => [id(e), e])).values()];
-  const story = (e) => `<span class="wchip" data-open="${esc(e.milestone || S.project.active?.milestone || "")}" data-story="${esc(e.story)}"><b>${multiMs() && e.milestone ? `${esc(e.milestone)} · ` : ""}${esc(e.story)}</b></span>`;
+  const story = (e) => `<span class="wchip" data-open="${esc(e.milestone || S.project.active?.milestone || "")}" data-story="${esc(e.story)}"${openHint(e.story)}><b>${multiMs() && e.milestone ? `${esc(e.milestone)} · ` : ""}${esc(e.story)}</b></span>`;
   const ended = new Set(of("merged", "failed").map(id));
   const moves = [...new Map(of("planned", "phase", "landed").map((e) => [e.milestone, e])).values()];
   const rows = [
     ["Merged", uniq(of("merged")).map(story).join("")],
     ["Failed", uniq(of("failed")).map((e) => `${story(e)}<span class="dwhy">${esc(e.reason || "")}</span>`).join("")],
     ["Started", uniq(of("dispatched")).filter((e) => !ended.has(id(e))).map(story).join("")],
-    ["Milestones", moves.map((e) => `<span class="wchip" data-reveal="${esc(e.milestone || "")}"><b>${esc(e.milestone || "")}</b> ${e.type === "phase" ? `→ ${esc(phaseLabel(e.phase))}` : e.type === "landed" ? "landed" : "planning started"}</span>`).join("")],
+    ["Milestones", moves.map((e) => `<span class="wchip" data-reveal="${esc(e.milestone || "")}"${showOnMap(e.milestone || "")}><b>${esc(e.milestone || "")}</b> ${e.type === "phase" ? `→ ${esc(phaseLabel(e.phase))}` : e.type === "landed" ? "landed" : "planning started"}</span>`).join("")],
     ["PRs", [...new Map(of("pr").map((e) => [`${e.milestone}:${e.repo || ""}:${e.number}`, e])).values()].map((e) => prPill(e, e.milestone)).join("")],
   ].filter(([, html]) => html);
   if (!rows.length) return "";
-  return `<div class="banner digest"><span class="label">While you were away</span><span class="sub">since ${esc(when(new Date(S.digestSince).toISOString()))}</span><button class="btn ghost" data-digest-done>Got it</button><div class="drows">${rows.map(([k, html]) => `<div class="drow"><span class="k">${k}</span><div class="dv">${html}</div></div>`).join("")}</div></div>`;
+  return `<div class="banner digest"><span class="label">While you were away</span><span class="sub">since ${esc(when(new Date(S.digestSince).toISOString()))}</span><button class="btn ghost" data-digest-done title="Dismiss this summary">Got it</button><div class="drows">${rows.map(([k, html]) => `<div class="drow"><span class="k">${k}</span><div class="dv">${html}</div></div>`).join("")}</div></div>`;
 }
 
 function attention() {
@@ -2856,7 +2861,7 @@ function setSortMenu(open) {
 function renderSort() {
   const el = $("map-sort"), now = S.sort, on = now !== "run", had = document.activeElement?.closest?.("#map-sort") && document.activeElement;
   const hint = (k, text) => (k === "priority" ? TIERS.map(([t]) => tierPill(t)).join("") : esc(text));
-  const row = ([k, label, text]) => `<label><input type="radio" name="podium-sort" data-sort="${k}"${now === k ? " checked" : ""}><b class="tick">${now === k ? "✓" : ""}</b>${label}<small>${hint(k, text)}</small></label>`;
+  const row = ([k, label, text]) => `<label title="${esc(`Order by ${label.toLowerCase()}`)}"><input type="radio" name="podium-sort" data-sort="${k}"${now === k ? " checked" : ""}><b class="tick">${now === k ? "✓" : ""}</b>${label}<small>${hint(k, text)}</small></label>`;
   const menu = `<div class="prio-menu sort-menu" id="sort-menu" role="radiogroup" aria-label="Order the milestones in each epic by">${SORTS.map(row).join("")}</div>`;
   const label = on ? `Sort · ${SORTS.find(([k]) => k === now)[1]}` : "Sort";
   el.innerHTML = `<button class="share ${on ? "on" : ""}" data-sort-menu aria-expanded="${!!S.sortMenu}" aria-controls="sort-menu" title="Order the milestones in each epic">${label}</button>${S.sortMenu ? menu : ""}`;
@@ -2878,7 +2883,9 @@ function toggleState(key) {
 }
 function renderStateFilter(hidden) {
   const el = $("state-filter"), shown = S.prioShown, some = !stateIsDefault(), had = document.activeElement?.closest?.("#state-filter") && document.activeElement;
-  const box = (key, label, on, off, hint = "") => `<label><input type="checkbox" data-state-show="${key}"${on ? " checked" : ""}${off ? " disabled" : ""}>${label}${hint ? `<small>${hint}</small>` : ""}</label>`;
+  const name = (key) => [...TIERS, ...STATUS_BOXES].find(([k]) => k === key)[1].toLowerCase();
+  const tip = (key, on, off) => esc(off ? "Keep at least one priority shown" : `${on ? "Hide" : "Show"} ${name(key)} milestones`);
+  const box = (key, label, on, off, hint = "") => `<label title="${tip(key, on, off)}"><input type="checkbox" data-state-show="${key}"${on ? " checked" : ""}${off ? " disabled" : ""}>${untitled(label)}${hint ? `<small>${hint}</small>` : ""}</label>`;
   const tiers = TIERS.map(([t]) => box(t, tierPill(t), shown.includes(t), shown.length === 1 && shown.includes(t))).join("");
   const statuses = STATUS_BOXES.map(([k, label, hint, badge]) => box(k, `<span class="badge ${badge}">${label}</span>`, statusShown(k), false, hint)).join("");
   const menu = `<div class="prio-menu" id="state-menu" role="group" aria-label="Show milestones that are"><span class="mhead">Priority</span>${tiers}<span class="mhead">Status</span>${statuses}</div>`;
@@ -2910,9 +2917,9 @@ function peopleLabel(rows) {
 }
 function renderPeopleFilter(onMap, hidden) {
   const el = $("people-filter"), on = S.people.length > 0, rows = peopleRows(onMap), had = document.activeElement?.closest?.("#people-filter") && document.activeElement;
-  const item = (r) => `<div class="prow"><input type="checkbox" data-people-add="${esc(r.who)}"${S.people.includes(r.who) ? " checked" : ""} aria-label="Also show ${esc(r.name)}"><button data-people-only="${esc(r.who)}" title="Show only ${esc(r.name)}">${personFace(r.face)}<span>${esc(r.name)}</span>${r.live ? `<i class="live" title="Active in the last 15 minutes"></i>` : ""}<span class="n">${r.n}</span></button></div>`;
+  const item = (r) => `<div class="prow"><input type="checkbox" data-people-add="${esc(r.who)}"${S.people.includes(r.who) ? " checked" : ""} aria-label="Also show ${esc(r.name)}" title="Also show ${esc(r.name)}"><button data-people-only="${esc(r.who)}" title="Show only ${esc(r.name)}">${untitled(personFace(r.face))}<span>${esc(r.name)}</span>${r.live ? `<i class="live" title="Active in the last 15 minutes"></i>` : ""}<span class="n">${r.n}</span></button></div>`;
   const you = rows.filter((r) => r.who === ME), rest = rows.filter((r) => r.who && r.who !== ME), none = rows.filter((r) => r.who === "");
-  const menu = `<div class="prio-menu people-menu" id="people-menu" role="group" aria-label="Show the milestones of">${you.length ? `<span class="mhead">You</span>${you.map(item).join("")}` : ""}${rest.length ? `<span class="mhead">Colleagues</span>${rest.map(item).join("")}` : ""}<span class="mhead"></span>${none.map(item).join("")}<div class="pfoot"><button data-people-all>Show everyone</button><span>name: only them · box: add</span></div></div>`;
+  const menu = `<div class="prio-menu people-menu" id="people-menu" role="group" aria-label="Show the milestones of">${you.length ? `<span class="mhead">You</span>${you.map(item).join("")}` : ""}${rest.length ? `<span class="mhead">Colleagues</span>${rest.map(item).join("")}` : ""}<span class="mhead"></span>${none.map(item).join("")}<div class="pfoot"><button data-people-all title="Show everyone's milestones">Show everyone</button><span>name: only them · box: add</span></div></div>`;
   const faces = rows.filter((r) => S.people.includes(r.who)).slice(0, 3).map((r) => personFace(r.face)).join("");
   const label = peopleLabel(rows) + (on && hidden ? ` · ${hidden} hidden` : "");
   el.innerHTML = `<button class="share ${on ? "on" : ""}" data-people-menu aria-expanded="${!!S.peopleMenu}" aria-controls="people-menu" title="Show only some people's milestones">${faces ? `<span class="faces">${faces}</span>` : ""}${label}</button>${S.peopleMenu ? menu : ""}`;
@@ -3011,7 +3018,7 @@ function renderUpdate() {
   const restart = u.kind === "restart";
   el.innerHTML = `<div class="rsbox" role="dialog" aria-modal="true" aria-labelledby="update-title"><h3 id="update-title">A new Podium version is ready</h3>`
     + `<div class="rs-sub">${behind}${restart ? "The latest code is installed, but this server still runs the old one. Restart it to pick up the update; the run's state is on disk." : "Run <code>podium self-update</code> in a terminal, then press Restart here."}</div>`
-    + `<div class="rs-row"><button class="rbtn" data-update-later>Later</button>${restart ? `<button class="rbtn primary" data-update-restart>Restart now</button>` : `<button class="rbtn primary" data-update-copy>Copy command</button>`}</div></div>`;
+    + `<div class="rs-row"><button class="rbtn" data-update-later title="Hide this until the next version">Later</button>${restart ? `<button class="rbtn primary" data-update-restart title="Restart the Podium server on the new code">Restart now</button>` : `<button class="rbtn primary" data-update-copy title="Copy podium self-update to run in a terminal">Copy command</button>`}</div></div>`;
   el.querySelector("button.primary")?.focus();
 }
 function closeUpdate() {
@@ -3085,8 +3092,8 @@ function asanaAsk(m) {
   if (!canAct() || !completedInAsanaNotLanded(m)) return "";
   const sent = S.asanaChoice?.[msRef(m)];
   const act = sent ? `<span class="settled ${sent === "drop" ? "reverse" : ""}">${sent === "drop" ? "Skipping it" : "Keeping it"}: the orchestrator applies it next</span>`
-    : `<button class="btn" data-asana-done="drop" data-id="${esc(msRef(m))}">Skip it</button><button class="btn ghost" data-asana-done="keep" data-id="${esc(msRef(m))}">Keep building</button>`;
-  return `<div class="sec"><div class="approvalbox asana-ask"><b>Completed in Asana</b>, but not landed here. Skip building it?<div class="muted" style="margin:4px 0 8px">Skip drops the milestone${m.status === "working" ? " and stops its running stories" : ""}; Keep building leaves the subtask as it is in Asana.${safeUrl(m.asana.url) ? ` <a class="prlink" href="${esc(safeUrl(m.asana.url))}" target="_blank" rel="noopener">Open in Asana ↗</a>` : ""}</div><div class="settle">${act}</div></div></div>`;
+    : `<button class="btn" data-asana-done="drop" data-id="${esc(msRef(m))}"${hint(`Drop ${m.id}${m.status === "working" ? " and stop its stories" : ""}`)}>Skip it</button><button class="btn ghost" data-asana-done="keep" data-id="${esc(msRef(m))}"${hint(`Keep building ${m.id}`)}>Keep building</button>`;
+  return `<div class="sec"><div class="approvalbox asana-ask"><b>Completed in Asana</b>, but not landed here. Skip building it?<div class="muted" style="margin:4px 0 8px">Skip drops the milestone${m.status === "working" ? " and stops its running stories" : ""}; Keep building leaves the subtask as it is in Asana.${safeUrl(m.asana.url) ? ` <a class="prlink" href="${esc(safeUrl(m.asana.url))}" target="_blank" rel="noopener" title="Open the Asana task in a new tab">Open in Asana ↗</a>` : ""}</div><div class="settle">${act}</div></div></div>`;
 }
 async function asanaDone(choice, id) {
   if (refuseDotted(id)) return;
@@ -3210,7 +3217,7 @@ const chip = (x, map, ms) => {
   const st = map[x]?.status;
   const mark = finished(x, map) ? `<span class="tick">✓</span>` : CHIP_DOT[st] ? `<span class="cdot" style="background:${CHIP_DOT[st]}"></span>` : "";
   const open = ms === undefined ? `data-open="${esc(x)}"` : `data-open="${esc(ms)}" data-story="${esc(x)}"`;
-  return `<span class="link-chip ${finished(x, map) ? "landed" : ""}" ${open}>${mark}<b>${esc(x)}</b> ${esc(map[x]?.title || "")}</span>`;
+  return `<span class="link-chip ${finished(x, map) ? "landed" : ""}" ${open}${openHint(x)}>${mark}<b>${esc(x)}</b> ${esc(map[x]?.title || "")}</span>`;
 };
 function depChips(ids, map, none, doneWord, ms) {
   if (!ids.length) return `<span class="muted">${none}</span>`;
@@ -3220,20 +3227,20 @@ function depChips(ids, map, none, doneWord, ms) {
 }
 const sheetOwner = () => resolveSel(S.sel)?.m?.owner;
 const localPodium = () => `http://127.0.0.1:${LINK_PORT}/`;
-const localPodiumLink = () => `<a href="${localPodium()}" target="_blank" rel="noopener">localhost Podium</a>`;
+const localPodiumLink = () => `<a href="${localPodium()}" target="_blank" rel="noopener" title="Open the live Podium on your machine in a new tab">localhost Podium</a>`;
 const unreadable = (path, key = path, base = "runDir") => (hosted && base === "repoDir" ? `Opens on the ${localPodiumLink()} only`
   : S.why?.[key] === "left-out" ? `On a desk only: open it on the ${localPodiumLink()}` : unreadableHere(path));
 const unreadableHere = (path) => (sheetOwner() && !isMe(sheetOwner()) ? `Not synced from ${esc(sheetOwner())}'s machine yet` : `${esc(path)} not readable from the Podium`);
 const briefSec = (path, title = "Brief", base = "runDir", key = path) => {
   const text = S.briefs[key];
-  return `<div class="sec"><h3>${title}${vsc(path, base) ? `<a href="${esc(vsc(path, base))}">Open in VS Code ↗</a>` : ""}</h3>${text ? `<div class="md">${md(text)}</div>` : text === null ? `<div class="muted">${unreadable(path, key, base)}</div>` : path ? `<div class="muted">Loading…</div>` : `<div class="muted">No brief</div>`}</div>`;
+  return `<div class="sec"><h3>${title}${vsc(path, base) ? `<a href="${esc(vsc(path, base))}"${hint(`Open ${path} in VS Code`)}>Open in VS Code ↗</a>` : ""}</h3>${text ? `<div class="md">${md(text)}</div>` : text === null ? `<div class="muted">${unreadable(path, key, base)}</div>` : path ? `<div class="muted">Loading…</div>` : `<div class="muted">No brief</div>`}</div>`;
 };
-const fileLink = (p, base = "runDir") => mockLink(p, esc(p), "file mono mocklink") || (vsc(p, base) ? `<a class="file mono" data-doc="${esc(p)}" data-base="${esc(base)}">${esc(p)}</a>` : `<span class="mono">${esc(p)}</span>`);
+const fileLink = (p, base = "runDir") => mockLink(p, esc(p), "file mono mocklink") || (vsc(p, base) ? `<a class="file mono" data-doc="${esc(p)}" data-base="${esc(base)}"${hint(`Read ${p} here`)}>${esc(p)}</a>` : `<span class="mono">${esc(p)}</span>`);
 function shaLink(sha, repo = null) {
   if (sha == null || sha === "") return "—";
   sha = String(sha);
   const url = safeUrl(repoUrl(repo));
-  return url ? `<a class="mono" href="${esc(url)}/commit/${esc(sha)}" target="_blank" rel="noopener">${esc(sha.slice(0, 7))}</a>` : `<span class="mono">${esc(sha.slice(0, 7))}</span>`;
+  return url ? `<a class="mono" href="${esc(url)}/commit/${esc(sha)}" target="_blank" rel="noopener"${hint(`Open commit ${sha.slice(0, 7)} in a new tab`)}>${esc(sha.slice(0, 7))}</a>` : `<span class="mono">${esc(sha.slice(0, 7))}</span>`;
 }
 function landedLinks(landed) {
   if (!landed || typeof landed !== "object") return shaLink(landed);
@@ -3254,8 +3261,8 @@ function htmlPreview(path, key = path, base = "runDir") {
   if (text === null || !at) return `<div class="sec"><div class="muted">${unreadable(path, key, base)}</div></div>`;
   const href = source.url(at);
   if (!href) return `<div class="sec"><div class="muted">${unreadable(path, key, base)}</div></div>`;
-  const control = !hosted ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open in a new tab ↗</a>`
-    : `<button data-full>Full view ⤢</button><button data-unfull>← Back</button>`;
+  const control = !hosted ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="Open the preview in a new tab">Open in a new tab ↗</a>`
+    : `<button data-full title="Widen the preview to the whole window">Full view ⤢</button><button data-unfull title="Shrink the preview back into the sheet">← Back</button>`;
   return `<div class="sec preview"><h3>Preview${control}</h3><iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" src="${esc(href)}" title="${esc(path)}"></iframe></div>`;
 }
 async function loadDoc(key, locations) {
@@ -3288,8 +3295,8 @@ function sheetBack() {
 }
 function docSheet() {
   const { path, base, key } = S.doc;
-  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><button class="back-x" data-back aria-label="Back">←</button><span class="sid">Document</span></div><h2>${esc(path.split("/").pop())}</h2><div class="muted mono">${esc(path)}</div>`;
-  $("sheet-body").innerHTML = hosted && isImage(path) ? imagePreview(path, key, base) : isHtml(path) ? htmlPreview(path, key, base) + (vsc(path, base) ? `<div class="sec"><a class="prlink" href="${esc(vsc(path, base))}">Open in VS Code ↗</a></div>` : "") : briefSec(path, "Document", base, key);
+  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><button class="back-x" data-back aria-label="Back" title="Back to the previous sheet">←</button><span class="sid">Document</span></div><h2>${esc(path.split("/").pop())}</h2><div class="muted mono">${esc(path)}</div>`;
+  $("sheet-body").innerHTML = hosted && isImage(path) ? imagePreview(path, key, base) : isHtml(path) ? htmlPreview(path, key, base) + (vsc(path, base) ? `<div class="sec"><a class="prlink" href="${esc(vsc(path, base))}"${hint(`Open ${path} in VS Code`)}>Open in VS Code ↗</a></div>` : "") : briefSec(path, "Document", base, key);
   $("sheet").classList.toggle("wide", isHtml(path));
 }
 function renderSheet() {
@@ -3316,8 +3323,8 @@ function renderSheet() {
   const st = viewStatus(s, map, msRef(vm));
   const blocks = vm.stories.filter((x) => depsOf(x).includes(id));
   const label = { __proto__: null, done: storyDone(vm), working: "Working on", elsewhere: "In another session", approval: "Waiting for approval", failed: "Failed", blocked: "Blocked", ready: "Ready", waiting: "Waiting on dependencies", dropped: "Dropped" }[st];
-  const action = st === "ready" && live && orch() ? `<button class="btn big" data-act="assign" data-id="${esc(sk)}">Assign subagent</button>${copyBtn("assign", sk)}`
-    : st === "elsewhere" && canAct() ? `<button class="btn big ghost" data-release="${esc(sk)}">✕ Take it back</button>${copyBtn("assign", sk)}` : "";
+  const action = st === "ready" && live && orch() ? `<button class="btn big" data-act="assign" data-id="${esc(sk)}"${hint(`Queue ${id} for the orchestrator to build`)}>Assign subagent</button>${copyBtn("assign", sk)}`
+    : st === "elsewhere" && canAct() ? `<button class="btn big ghost" data-release="${esc(sk)}" title="Take it back: the orchestrator may dispatch it again">✕ Take it back</button>${copyBtn("assign", sk)}` : "";
   const log = progressLines(vm.id, id);
   const step = st === "elsewhere" && !log.length ? "Copied · not started yet" : ["working", "elsewhere"].includes(st) ? (([l, n]) => `${esc(l)}${bar3(n)}`)(doing(vm.id, id)) : "";
   const elapsed = s.startedAt ? dur((s.finishedAt ? Date.parse(s.finishedAt) : Date.now()) - Date.parse(s.startedAt)) : "—";
@@ -3331,7 +3338,7 @@ function renderSheet() {
     ${(s.repos || []).length ? `<div class="sec"><h3>Repos</h3><div class="links">${s.repos.map((r) => `<span class="repo">${esc(r)}</span>`).join("")}</div></div>` : ""}
     ${(s.files || []).length ? `<div class="sec"><h3>Files in scope</h3>${s.files.map((f) => fileLink(f, "repoDir")).join("")}</div>` : ""}
     ${(s.tasks || []).length ? `<div class="sec"><h3>Tasks</h3><div class="links">${s.tasks.map((t) => `<span class="link-chip mono">${esc(t)}</span>`).join("")}</div></div>` : ""}
-    ${live || s.agent || step ? `<div class="sec"><h3>Run</h3><dl class="kv"><dt>Status</dt><dd>${esc(label)}</dd>${step ? `<dt>Step</dt><dd class="doing">${step}</dd>` : ""}<dt>Attempts</dt><dd>${num(s.attempts)} of ${maxAttempts()}</dd><dt>Model</dt><dd>${esc(s.model || "—")}</dd><dt>Agent</dt><dd class="mono">${s.agent ? `${esc(s.agent.backend)} · ${esc(s.agent.id)}${agentHref(s) ? ` · <a class="prlink" href="${esc(agentHref(s))}">open in Paseo ↗</a>` : ""}` : "—"}</dd><dt>Branch</dt><dd class="mono">${esc(s.branch || "—")}</dd><dt>Elapsed</dt><dd>${elapsed}</dd></dl></div>` : ""}
+    ${live || s.agent || step ? `<div class="sec"><h3>Run</h3><dl class="kv"><dt>Status</dt><dd>${esc(label)}</dd>${step ? `<dt>Step</dt><dd class="doing">${step}</dd>` : ""}<dt>Attempts</dt><dd>${num(s.attempts)} of ${maxAttempts()}</dd><dt>Model</dt><dd>${esc(s.model || "—")}</dd><dt>Agent</dt><dd class="mono">${s.agent ? `${esc(s.agent.backend)} · ${esc(s.agent.id)}${agentHref(s) ? ` · <a class="prlink" href="${esc(agentHref(s))}" title="Open this story's agent in Paseo">open in Paseo ↗</a>` : ""}` : "—"}</dd><dt>Branch</dt><dd class="mono">${esc(s.branch || "—")}</dd><dt>Elapsed</dt><dd>${elapsed}</dd></dl></div>` : ""}
     ${live ? `<div class="sec"><h3>Progress</h3>${log.length ? `<ul class="log">${log.map((l) => `<li><span class="t">${esc(clock(l.at))}</span><span><span class="stage ${esc(l.stage)}">${esc(l.stage)}</span></span><span>${esc(l.note)}</span></li>`).join("")}</ul>` : `<div class="muted">No progress yet</div>`}</div>` : ""}
     <div class="sec"><h3>Commits</h3>${commitsOf(s).map((c) => `<div class="commit">${shaLink(c.sha, c.repo)}<span>${c.repo ? `<span class="repo">${esc(c.repo)}</span> ` : ""}${esc(c.subject)}</span><span class="mono">${c.plus != null ? `<span class="plus">+${num(c.plus)}</span> <span class="minus">−${num(c.minus)}</span>` : ""}</span></div>`).join("") || `<div class="muted">None yet</div>`}</div>
     ${["done", "failed"].includes(s.status) ? timeSec(log, s) : ""}`;
@@ -3403,8 +3410,8 @@ function valueEffort(m) {
   return `<div class="ve">${estimateBox("Value", m.value, VALUE_TONE)}${estimateBox("Effort", m.effort, EFFORT_TONE)}</div>${m.verdict ? `<div class="verdict">${esc(m.verdict)}</div>` : ""}`;
 }
 
-const mockRow = (k) => (!k ? "" : `<dt>Mock</dt><dd>${k.route === undefined ? `<a class="prlink" href="${esc(k.href)}" target="_blank" rel="noopener">Open mock ↗</a>`
-  : k.reachable ? `<a class="prlink inpage" href="${esc(k.route)}">Open mock</a>` : deskPill("Open mock")}${k.url ? ` · <a class="prlink" href="${esc(k.url)}" target="_blank" rel="noopener">published ↗</a>` : ""}</dd>`);
+const mockRow = (k) => (!k ? "" : `<dt>Mock</dt><dd>${k.route === undefined ? `<a class="prlink" href="${esc(k.href)}" target="_blank" rel="noopener" title="Open the mock in a new tab">Open mock ↗</a>`
+  : k.reachable ? `<a class="prlink inpage" href="${esc(k.route)}" title="Open the mock">Open mock</a>` : deskPill("Open mock")}${k.url ? ` · <a class="prlink" href="${esc(k.url)}" target="_blank" rel="noopener" title="Open the published mock in a new tab">published ↗</a>` : ""}</dd>`);
 function milestoneSheet(m) {
   const map = msById(), st = viewStatus(m, map);
   const stories = m.stories || [];
@@ -3412,7 +3419,7 @@ function milestoneSheet(m) {
   const label = isResearch(m) ? (st === "done" ? "Answered" : "Research") : wt ? waitLabel(m) : grilledWaits(m) ? `Grilled · ${grilledWaits(m)}` : st === "working" && planning(m) ? "Planning in progress" : planAsked(m) ? "Planning requested" : { __proto__: null, done: "Completed", working: "Working on", ready: "Ready", waiting: "Waiting on dependencies", draft: "Draft", later: "Later", external: "Waiting on external", dropped: "Dropped", moved: "Moved" }[st] || st;
   const blocks = S.epic.milestones.filter((x) => (x.deps || []).includes(m.id));
   const actions = [
-    orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(msRef(m))}">Plan milestone</button>` : "",
+    orch() && !isResearch(m) && [...UNSTARTED, "ready"].includes(st) && !planAsked(m) && ["", "ready to plan"].includes(grilledWaits(m)) ? `<button class="btn big ${stories.length ? "ghost" : ""}" data-act="plan" data-id="${esc(msRef(m))}"${hint(`Ask the orchestrator to plan ${m.id}`)}>Plan milestone</button>` : "",
     claimBtn(m, "sheet:"),
   ].join(" ");
   const q = m.quality?.gate;
@@ -3466,8 +3473,8 @@ function decisionSheet(d, E) {
   const decs = decisionMap(), all = dict(S.project.epics.flatMap((x) => x.milestones || []).map((x) => [x.id, x]));
   const epics = dict(S.project.epics.map((x) => [x.id, x]));
   const blockers = (Array.isArray(d.blockedBy) ? d.blockedBy : []).filter((b) => typeof b === "string");
-  const blocker = (b) => (decs[b] ? `<span class="link-chip ${decs[b].status === "open" ? "" : "landed"}" data-decision="${esc(b)}" tabindex="0"><b>${esc(b)}</b> ${esc(decs[b].question)}</span>` : `<span class="link-chip"><b>${esc(b)}</b></span>`);
-  const affect = (a) => (typeof a !== "string" ? esc(a) : all[a] ? chip(a, all) : epics[a] ? `<span class="link-chip" data-epic-sheet="${esc(a)}"><b>${esc(a)}</b> ${esc(epics[a].title || "")}</span>` : `<span class="link-chip">${esc(a)}</span>`);
+  const blocker = (b) => (decs[b] ? `<span class="link-chip ${decs[b].status === "open" ? "" : "landed"}" data-decision="${esc(b)}" tabindex="0"${openHint(b)}><b>${esc(b)}</b> ${esc(decs[b].question)}</span>` : `<span class="link-chip"><b>${esc(b)}</b></span>`);
+  const affect = (a) => (typeof a !== "string" ? esc(a) : all[a] ? chip(a, all) : epics[a] ? `<span class="link-chip" data-epic-sheet="${esc(a)}"${openHint(a)}><b>${esc(a)}</b> ${esc(epics[a].title || "")}</span>` : `<span class="link-chip">${esc(a)}</span>`);
   const affects = Array.isArray(d.affects) ? d.affects : [];
   $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(d.id)}</span><span class="dtype">${esc(d.type)}</span><span class="badge ${DECISION_BADGE[d.status] || "dropped"}">${esc(d.status)}</span>${decisionOwner(d)}</div><h2>${esc(d.question)}</h2><div class="muted">${esc(E.title || E.id)}</div>`;
   $("sheet-body").innerHTML = `
@@ -3482,7 +3489,7 @@ function epicSheet() {
   const e = S.epic, map = msById();
   $("sheet-head").innerHTML = `<span class="sid">Epic</span>${prioPick(`epic/${e.epic.id}`, e.epic)}<h2>${esc(e.epic.title)}</h2><div class="muted">${esc(e.epic.summary || "")}</div>`;
   $("sheet-body").innerHTML = `
-    <div class="sec"><h3>Milestones${costSum(sumCost(e.milestones.map(msCost)), { wall: false })}</h3>${e.milestones.map((m) => `<div class="commit"><span class="sid">${esc(m.id)}</span><span>${ownerChip(m)} ${m.stories?.length ? `<a data-reveal="${esc(m.id)}">${esc(m.title)}</a>` : `<a data-open="${esc(m.id)}">${esc(m.title)}</a>`}</span><span class="badge ${esc(viewStatus(m, map))}">${esc(m.status)}</span></div>`).join("")}</div>
+    <div class="sec"><h3>Milestones${costSum(sumCost(e.milestones.map(msCost)), { wall: false })}</h3>${e.milestones.map((m) => `<div class="commit"><span class="sid">${esc(m.id)}</span><span>${ownerChip(m)} ${m.stories?.length ? `<a data-reveal="${esc(m.id)}"${showOnMap(m.id)}>${esc(m.title)}</a>` : `<a data-open="${esc(m.id)}"${openHint(m.id)}>${esc(m.title)}</a>`}</span><span class="badge ${esc(viewStatus(m, map))}">${esc(m.status)}</span></div>`).join("")}</div>
     ${epicRepoRows(e.milestones).length ? `<div class="sec"><h3>Repos touched</h3>${repoLines(epicRepoRows(e.milestones))}</div>` : ""}
     ${(e.uncovered || []).length ? `<div class="sec"><h3>Brief items no milestone covers yet</h3><div class="links">${e.uncovered.map((c) => `<span class="link-chip">${esc(c)}</span>`).join("")}</div></div>` : ""}
     <div class="sec"><h3>Run</h3><dl class="kv">${asanaRow(e.epic)}<dt>Active</dt><dd>${esc(e.active || "none")}</dd><dt>Podium</dt><dd class="mono">${esc(location.href)}</dd></dl></div>
@@ -3563,9 +3570,9 @@ const WRAP_ROWS = [["Landed", "landed"], ["Still open", "open"], ["Moved", "move
 function questWrap(q, ms, now) {
   const c = questClock(q, now);
   if (!c || c.today < c.questDays - 7 || c.today >= c.allDays) return "";
-  const w = wrapUp(ms), chip = (x) => `<span class="wchip ${esc(x.status || "")}" data-reveal="${esc(x.id)}"><b>${esc(x.id)}</b> ${esc(x.title || "")}</span>`;
+  const w = wrapUp(ms), chip = (x) => `<span class="wchip ${esc(x.status || "")}" data-reveal="${esc(x.id)}"${showOnMap(x.id)}><b>${esc(x.id)}</b> ${esc(x.title || "")}</span>`;
   const row = (k, v) => (v ? `<div class="qw-row"><span class="qw-k">${k}</span><span class="qw-v">${v}</span></div>` : "");
-  const landed = (v) => (v ? `<div class="qw-row"><span class="qw-k"><button class="qw-fold" data-wrap-landed aria-expanded="${S.wrapLanded}">Landed</button></span><span class="qw-v">${S.wrapLanded ? v : `<span class="qw-folded">${w.landed.length} milestones</span>`}</span></div>` : "");
+  const landed = (v) => (v ? `<div class="qw-row"><span class="qw-k"><button class="qw-fold" data-wrap-landed aria-expanded="${S.wrapLanded}" title="${S.wrapLanded ? "Fold the landed milestones into a count" : "List the landed milestones"}">Landed</button></span><span class="qw-v">${S.wrapLanded ? v : `<span class="qw-folded">${w.landed.length} milestones</span>`}</span></div>` : "");
   const when = c.today < c.questDays ? `last week, ${c.left(c.questDays)}` : `open weeks, ${c.left(c.allDays)}`;
   return `<div class="qwrap"><div class="qw-head"><span><b>Quest wrap-up</b> · ${when}</span><button class="share" data-quest-copy title="Copy the wrap-up as text, for the presentation">Copy as text</button></div>`
     + row("Tally", w.tally.map((t) => `<span class="pace">${esc(t)}</span>`).join(""))
@@ -3582,7 +3589,7 @@ function questTile(P) {
   const rs = all.filter(isResearch), ms = all.filter((x) => !isResearch(x)), open = (q.tasks || []).filter((t) => !t.asana?.completed).length;
   const counts = [`${P.epics.length} epics`, rs.length && `${rs.filter((x) => x.status === "done").length} of ${rs.length} research answered`,
     `${ms.filter((x) => x.status === "done").length} of ${ms.length} milestones landed`, open && `${open} open quest ${open === 1 ? "task" : "tasks"}`].filter(Boolean);
-  return `<div class="quest" data-quest tabindex="0"><span class="eyebrow">Quest<span class="ftools">${reportTools(q, new Date())}${asanaBtn(P.project, true)}${syncBtn(P.project)}</span></span><span class="title">${esc(P.project.title)}</span>${P.project.summary ? `<span class="gist">${esc(P.project.summary)}</span>` : ""}<div class="qfoot">${counts.map((c) => `<span>${c}</span>`).join("")}${asanaMeta(P.project)}<span class="qlinks">${questLinks(q)}</span></div>${questTimeline(q, ms, new Date())}${reportComments(q)}</div>`;
+  return `<div class="quest" data-quest tabindex="0" title="Open the quest's details"><span class="eyebrow">Quest<span class="ftools">${reportTools(q, new Date())}${asanaBtn(P.project, true)}${syncBtn(P.project)}</span></span><span class="title">${esc(P.project.title)}</span>${P.project.summary ? `<span class="gist">${esc(P.project.summary)}</span>` : ""}<div class="qfoot">${counts.map((c) => `<span>${c}</span>`).join("")}${asanaMeta(P.project)}<span class="qlinks">${questLinks(q)}</span></div>${questTimeline(q, ms, new Date())}${reportComments(q)}</div>`;
 }
 function syncBtn(x) {
   if (!canAct() || !x.asana?.url) return "";
@@ -3624,9 +3631,9 @@ const reportSections = (d) => (Array.isArray(d.sections) ? d.sections : REPORT_S
 
 function reportTools(q, now) {
   const r = reportOf(q), last = lastReport(q), lastUrl = safeUrl(last?.url);
-  const draft = !canAct() ? "" : r?.status === "ready" ? `<button class="share" data-report-open>Draft ready ↗</button>` : r?.status === "drafting" ? `<button class="share" data-report-open>Drafting report…</button>` : "";
+  const draft = !canAct() ? "" : r?.status === "ready" ? `<button class="share" data-report-open title="Open the draft report">Draft ready ↗</button>` : r?.status === "drafting" ? `<button class="share" data-report-open title="Open the report Claude is drafting">Drafting report…</button>` : "";
   const archive = safeUrl(last?.archive);
-  return `${draft}${lastUrl ? `<a class="rlast" href="${esc(lastUrl)}" target="_blank" rel="noopener">Last report: ${esc(last.name || "report")} ↗</a>` : ""}${lastUrl && archive ? `<a class="rhist" href="${esc(archive)}" target="_blank" rel="noopener">History ↗</a>` : ""}${canAct() ? `<button class="share report" data-report-new>${reportKind(q, now) === "final" ? "📄 New quest report" : "📄 New status report"}</button>` : ""}`;
+  return `${draft}${lastUrl ? `<a class="rlast" href="${esc(lastUrl)}" target="_blank" rel="noopener" title="Open the last report in a new tab">Last report: ${esc(last.name || "report")} ↗</a>` : ""}${lastUrl && archive ? `<a class="rhist" href="${esc(archive)}" target="_blank" rel="noopener" title="Open the earlier reports in a new tab">History ↗</a>` : ""}${canAct() ? `<button class="share report" data-report-new title="Pick what a new report covers, then Claude drafts it">${reportKind(q, now) === "final" ? "📄 New quest report" : "📄 New status report"}</button>` : ""}`;
 }
 function reportComments(q) {
   if (!canAct()) return "";
@@ -3637,11 +3644,11 @@ function reportComments(q) {
   const one = (c) => {
     const url = safeUrl(c.url), id = esc(c.id), r = objs([c.reply])[0], writing = S.reply && String(S.reply.id) === String(c.id);
     const said = r?.status === "sent" ? `<div class="rc-reply">Replied: ${esc(r.text)}</div>` : r?.status === "queued" ? `<div class="rc-reply">Reply queued: ${esc(r.text)}</div>` : "";
-    const box = writing ? `<div class="rc-box"><textarea data-reply-text="${id}" aria-label="Your reply" maxlength="4000">${esc(S.reply.text)}</textarea><div class="rc-acts"><button data-reply-send="${id}">Send</button><button data-reply-cancel>Cancel</button></div></div>` : "";
+    const box = writing ? `<div class="rc-box"><textarea data-reply-text="${id}" aria-label="Your reply" maxlength="4000">${esc(S.reply.text)}</textarea><div class="rc-acts"><button data-reply-send="${id}" title="Send your reply">Send</button><button data-reply-cancel title="Discard your reply">Cancel</button></div></div>` : "";
     const who = `<b>${esc(c.author || "Someone")}</b>${c.guest ? ` <span class="rc-guest">guest</span>` : ""}${c.role ? ` · ${esc(c.role)}` : ""}${several && c.report ? ` · ${esc(c.report)}` : ""}${when(c.at) ? ` · ${esc(when(c.at))}` : ""}`;
-    return `<div class="rc"><span class="rc-av">${esc(initials(String(c.author || "?")))}</span><div><div class="rc-who">${who}</div>${c.quote ? `<q>${esc(c.quote)}</q>` : ""}<div>${esc(c.body)}</div>${said}<div class="rc-acts"><button data-report-answer="${id}"${c.answer ? ' class="on"' : ""}>${c.answer ? "✓ Answered in the next report" : "Answer in the next report"}</button><button data-reply-open="${id}">Reply</button>${url ? `<a class="rc-small" href="${esc(url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>${box}</div></div>`;
+    return `<div class="rc"><span class="rc-av">${esc(initials(String(c.author || "?")))}</span><div><div class="rc-who">${who}</div>${c.quote ? `<q>${esc(c.quote)}</q>` : ""}<div>${esc(c.body)}</div>${said}<div class="rc-acts"><button data-report-answer="${id}"${c.answer ? ' class="on" title="Don\'t answer it in the next report"' : ' title="Answer it in the next report"'}>${c.answer ? "✓ Answered in the next report" : "Answer in the next report"}</button><button data-reply-open="${id}" title="Reply to this comment">Reply</button>${url ? `<a class="rc-small" href="${esc(url)}" target="_blank" rel="noopener" title="Open the comment in a new tab">Open ↗</a>` : ""}</div>${box}</div></div>`;
   };
-  return `<div class="rcomments"><div class="rc-head">💬 ${open.length} ${open.length === 1 ? "question" : "questions"}${last ? ` on ${esc(last.name || "the last report")}` : ""}<span class="sp"></span><button class="rc-refresh" data-report-comments title="Read the comments in the report document again" aria-label="Read the comments again">↻</button>${lastUrl ? `<a href="${esc(lastUrl)}" target="_blank" rel="noopener">Open the report ↗</a>` : ""}</div>${open.map(one).join("")}</div>`;
+  return `<div class="rcomments"><div class="rc-head">💬 ${open.length} ${open.length === 1 ? "question" : "questions"}${last ? ` on ${esc(last.name || "the last report")}` : ""}<span class="sp"></span><button class="rc-refresh" data-report-comments title="Read the comments in the report document again" aria-label="Read the comments again">↻</button>${lastUrl ? `<a href="${esc(lastUrl)}" target="_blank" rel="noopener" title="Open the report in a new tab">Open the report ↗</a>` : ""}</div>${open.map(one).join("")}</div>`;
 }
 
 function reportRow([x, path], bucket, mark, extra = "") {
@@ -3653,7 +3660,7 @@ function reportRow([x, path], bucket, mark, extra = "") {
   const grip = path[0] === "tiers" ? `<span class="rp-grip" draggable="true" data-report-drag="${esc(key)}" title="Drag to another priority or status" aria-hidden="true">⋮⋮</span>` : "";
   return `<li class="${bucket}">${grip}${mk}${toggle}<span class="t"><span class="rp-line">${x.role || x.added ? `<span class="rp-role">${reportEd([...path, "role"], x.role || "")}</span>` : ""}<b>${reportEd([...path, "head"], x.head)}</b>${x.isNew ? `<span class="rp-new">NEW</span>` : ""}${risk}${extra}</span>${more}</span><button class="rp-out" data-report-out="${esc(key)}" title="Leave out of this report">Leave out</button></li>`;
 }
-const addRowButton = (path) => `<button class="rp-add" data-report-add="${esc(path.join("/"))}"><span>+</span>Add a row</button>`;
+const addRowButton = (path) => `<button class="rp-add" data-report-add="${esc(path.join("/"))}" title="Add a row here"><span>+</span>Add a row</button>`;
 const ITEM = () => ({ role: "", head: "", why: "" });
 const NEW_ROW = dict([["tiers", () => ({ bucket: "working", ...ITEM() })], ["moved", ITEM], ["apps", () => ({ platforms: { iOS: { state: "open" }, Android: { state: "open" } }, ...ITEM() })],
   ["asks", () => ({ question: "", owner: "", with: "", by: "" })], ["next", () => ""]]);
@@ -3704,6 +3711,7 @@ function cycleBucket(path) {
 const dropAt = (spec) => ` data-report-drop="${esc(JSON.stringify(spec))}"`;
 const emptyDrop = (head, spec) => `<div class="rp-empty">${head}<ul class="rp-items rp-dropzone"${dropAt(spec)}><li class="rp-drophint">Drop here</li></ul></div>`;
 const GROUND_MODES = [["hide", "Hide"], ["line", "One line"], ["show", "Show all"]];
+const GROUND_TIP = { hide: "Leave internal groundwork out", line: "Sum up internal groundwork in one line", show: "Show every internal groundwork row" };
 const groundMode = (d) => (d.showInternal ? "show" : d.groundworkLine ? "line" : "hide");
 const unlessHidden = (d, rows) => (groundMode(d) === "hide" ? rows.filter(([x]) => !x.internal) : rows);
 function reportBuckets(rows, buckets, bucketOf, internal, extra = () => "", tail = dict(), drop = null) {
@@ -3753,7 +3761,7 @@ function reportGrouped(d, has) {
       const earlier = tiers.reduce((n, [t]) => n + Math.max(0, Math.floor(num(d.earlier?.[t]))), 0);
       if (earlier && dayLabel(d.cover?.from)) html += `<div class="rp-more">and ${earlier} delivered before ${esc(dayLabel(d.cover.from))}</div>`;
     }
-    if (tiers.length) html += `<div class="rp-add multi"><span>+</span>Add a row to ${tiers.map(([t, label]) => `<button data-report-add="tiers/${t}" data-report-with="${esc(byStatus ? `bucket:${key}` : `role:${key}`)}">${esc(label.replace(/^[★☆]\s*/, "").replace(/ & groundwork$/, ""))}</button>`).join("")}</div>`;
+    if (tiers.length) html += `<div class="rp-add multi"><span>+</span>Add a row to ${tiers.map(([t, label]) => ((name) => `<button data-report-add="tiers/${t}" data-report-with="${esc(byStatus ? `bucket:${key}` : `role:${key}`)}"${hint(`Add a row to ${name}`)}>${esc(name)}</button>`)(label.replace(/^[★☆]\s*/, "").replace(/ & groundwork$/, ""))).join("")}</div>`;
   }
   return html;
 }
@@ -3771,7 +3779,7 @@ const platformState = (v) => (PLATFORM_MARK[v?.state] ? v.state : "none");
 function platformChips(x) {
   const chips = platformsOf(x).map(([name, v]) => {
     const st = platformState(v), url = st === "none" ? "" : safeUrl(v?.url), label = `${PLATFORM_MARK[st]} ${esc(name)}`;
-    return url ? `<a class="rp-plat ${st}" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : `<span class="rp-plat ${st}">${label}</span>`;
+    return url ? `<a class="rp-plat ${st}" href="${esc(url)}" target="_blank" rel="noopener"${hint(`Open the ${name} link in a new tab`)}>${label}</a>` : `<span class="rp-plat ${st}">${label}</span>`;
   });
   return chips.length ? `<span class="rp-plats">${chips.join("")}</span>` : "";
 }
@@ -3784,7 +3792,7 @@ function reportApps(d) {
   const rows = unlessHidden(d, [...shownRows(a.items, ["apps", "items"]), ...shownRows(a.open, ["apps", "open"]).map(([x, path]) => [{ ...x, bucket: "open" }, path])]);
   const live = rows.filter(([x]) => appBucket(x) === "done").length, flagged = rows.filter(([x]) => appBucket(x) === "working").length;
   const ground = typeof a.groundwork === "string" && a.groundwork && groundMode(d) !== "hide" ? dict([["done", `<li class="done"><span class="mk">✓</span><span class="t why">${reportEd(["apps", "groundwork"], a.groundwork)}</span></li>`]]) : dict();
-  const links = objs(a.links).map((l) => ((url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(l.label || url)} ↗</a>` : esc(l.label)))(safeUrl(l.url))).filter(Boolean);
+  const links = objs(a.links).map((l) => ((url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener" title="Open in a new tab">${esc(l.label || url)} ↗</a>` : esc(l.label)))(safeUrl(l.url))).filter(Boolean);
   return `<h3><span class="rp-prio app">📱 App teams</span><span class="tally">${live} live, ${flagged} built behind a switch</span></h3>`
     + (a.lede ? `<p class="rp-lede-s">${reportEd(["apps", "lede"], a.lede)}</p>` : "")
     + reportBuckets(rows, APP_BUCKETS, appBucket, !!d.showInternal, platformChips, ground) + addRowButton(["apps", "items"])
@@ -3795,7 +3803,7 @@ function reportPage(d) {
   const out = [];
   if (has("banner") && b) {
     const img = reportImage(b.image), test = safeUrl(b.testUrl);
-    out.push(`<div class="rp-banner">${img ? `<img class="rp-shot" src="${esc(img)}" alt="">` : ""}<div class="rp-txt"><div class="rp-kicker">${final ? "Quest report" : "Status report"}${d.cover?.label ? ` · ${esc(d.cover.label)}` : ""}</div>${b.title ? `<h1>${reportEd(["banner", "title"], b.title)}</h1>` : ""}${b.lede ? `<p>${reportEd(["banner", "lede"], b.lede)}</p>` : ""}${test ? `<a class="rp-try" href="${esc(test)}" target="_blank" rel="noopener">${esc(b.testLabel || "Try it in test")} ↗</a>` : ""}</div></div>`);
+    out.push(`<div class="rp-banner">${img ? `<img class="rp-shot" src="${esc(img)}" alt="">` : ""}<div class="rp-txt"><div class="rp-kicker">${final ? "Quest report" : "Status report"}${d.cover?.label ? ` · ${esc(d.cover.label)}` : ""}</div>${b.title ? `<h1>${reportEd(["banner", "title"], b.title)}</h1>` : ""}${b.lede ? `<p>${reportEd(["banner", "lede"], b.lede)}</p>` : ""}${test ? `<a class="rp-try" href="${esc(test)}" target="_blank" rel="noopener" title="Open the test build in a new tab">${esc(b.testLabel || "Try it in test")} ↗</a>` : ""}</div></div>`);
   }
   out.push(`<div class="rp-body">`);
   const stats = shownRows(d.stats, ["stats"]);
@@ -3841,6 +3849,7 @@ function reportText(d) {
   return lines.filter((l) => typeof l === "string").join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+const COVER_TIP = { since: "Cover what changed since the last report", all: "Cover the whole quest", from: "Cover from the date you pick" };
 function openReportStart() {
   const q = questOf(), last = lastReport(q);
   S.reportStart = { cover: reportKind(q, new Date()) === "final" || !last ? "all" : "since", from: isoDay(last?.publishedAt) || isoDay(q?.start) || isoDay(new Date().toISOString()) };
@@ -3853,13 +3862,13 @@ function renderReportStart() {
   const q = questOf(), last = lastReport(q), final = reportKind(q, new Date()) === "final";
   const opt = (cover, title, sub, more = "") => {
     const off = cover === "since" && !last, on = st.cover === cover;
-    return `<label class="ropt${on ? " on" : ""}${off ? " off" : ""}"><input type="radio" name="report-cover" data-report-cover="${cover}"${on ? " checked" : ""}${off ? " disabled" : ""}><span><b>${title}</b><span>${sub}</span>${more}</span></label>`;
+    return `<label class="ropt${on ? " on" : ""}${off ? " off" : ""}"${hint(off ? "There is no earlier report to start from" : COVER_TIP[cover])}><input type="radio" name="report-cover" data-report-cover="${cover}"${on ? " checked" : ""}${off ? " disabled" : ""}><span><b>${title}</b><span>${sub}</span>${more}</span></label>`;
   };
   el.innerHTML = `<div class="rsbox" role="dialog" aria-modal="true" aria-label="${final ? "New quest report" : "New status report"}"><h3>${final ? "New quest report" : "New status report"}</h3><div class="rs-sub">What should it cover? Claude drafts it from the milestones, briefs and PRs; you read it through before it is published.</div>`
     + opt("since", `Since the last report${last ? ` (${esc(dayLabel(last.publishedAt) || last.name || "")})` : ""}`, last ? `What changed since ${esc(last.name || "the last report")}. Older deliveries collapse to a count.` : "No report yet.")
     + opt("all", "The whole quest", `Everything${dayLabel(q?.start) ? ` from the start on ${esc(dayLabel(q.start))}` : ""}. Right for the final report.`)
     + opt("from", "From a date", "For a meeting that skipped a sync.", `<input type="date" id="report-from" value="${esc(st.from)}">`)
-    + `<div class="rs-row"><button class="rbtn" data-report-cancel>Cancel</button><button class="rbtn primary" data-report-go>Write the draft</button></div></div>`;
+    + `<div class="rs-row"><button class="rbtn" data-report-cancel title="Close without starting a report">Cancel</button><button class="rbtn primary" data-report-go title="Ask Claude to draft the report">Write the draft</button></div></div>`;
 }
 async function askReport(cover) {
   const r = await fetch(`/report?cover=${encodeURIComponent(cover)}`, { method: "POST" }).catch(() => null);
@@ -3938,18 +3947,18 @@ function renderReport() {
   const published = r?.status === "published", url = published ? safeUrl(r.url) : "";
   if (S.reportPublishing && published) { S.reportPublishing = 0; toast(`Published “${name}”`); }
   const publishing = !published && (!!S.reportPublishing || r?.status === "publishing");
-  const side = d ? `<h4>Covers</h4><div class="rs-cover"><b>${esc(d.cover?.label || (d.cover?.from ? `From ${dayLabel(d.cover.from)}` : "The whole quest"))}</b><button class="rlink" data-report-new>Change</button></div>${last ? `<div class="note">Last report: ${esc(last.name || "")}${dayLabel(last.publishedAt) ? `, ${esc(dayLabel(last.publishedAt))}` : ""}. New items since then are marked.</div>` : ""}`
+  const side = d ? `<h4>Covers</h4><div class="rs-cover"><b>${esc(d.cover?.label || (d.cover?.from ? `From ${dayLabel(d.cover.from)}` : "The whole quest"))}</b><button class="rlink" data-report-new title="Pick again what the report covers">Change</button></div>${last ? `<div class="note">Last report: ${esc(last.name || "")}${dayLabel(last.publishedAt) ? `, ${esc(dayLabel(last.publishedAt))}` : ""}. New items since then are marked.</div>` : ""}`
     + `<h4>Structure</h4><div class="rs-structure">${REPORT_STRUCTURES.map(([k, label, note], i) => `<button data-report-structure="${k}" title="${esc(note)}"${reportStructure(d) === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}><span>${i + 1}</span>${label}</button>`).join("")}</div><div class="note">${esc(REPORT_STRUCTURES.find(([k]) => k === reportStructure(d))[2])}.</div>`
-    + `<h4>Sections</h4>${REPORT_SECTIONS.map(([k, label]) => `<label><input type="checkbox" data-report-sec="${k}"${secs.includes(k) ? " checked" : ""}>${label}${["must", "should", "nice"].includes(k) ? ` <small>${counts(k)}</small>` : ""}</label>`).join("")}`
+    + `<h4>Sections</h4>${REPORT_SECTIONS.map(([k, label]) => `<label${hint(`${secs.includes(k) ? "Leave out" : "Include"} ${label}`)}><input type="checkbox" data-report-sec="${k}"${secs.includes(k) ? " checked" : ""}>${label}${["must", "should", "nice"].includes(k) ? ` <small>${counts(k)}</small>` : ""}</label>`).join("")}`
     + `<h4>Unfinished work is tagged</h4><div class="rlegend"><span><span class="rp-risk blocks">Blocks …</span> a launch or a launch step</span><span><span class="rp-risk waits">Waits on …</span> another team or system</span><span><span class="rp-risk later">Can ship without</span> next quest, parked</span></div>`
-    + `<h4>Detail</h4><label><input type="checkbox" data-report-allopen${S.reportAllOpen ? " checked" : ""}>Open every row's details</label><div class="rs-sub">Internal groundwork</div><div class="rs-seg">${GROUND_MODES.map(([k, label]) => `<button data-report-ground="${k}"${groundMode(d) === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${label}</button>`).join("")}</div><div class="note">Sign-in, roles, config and refactors readers don't see. Hidden by default.</div>`
-    + `<h4>Draft</h4><div class="note">Written by Claude from each milestone's brief and PRs, in product terms. Click any sentence to change it; hover a line to leave it out. Edits are saved with the draft.</div>${left.length ? `<div class="rs-restore"><button class="rbtn wide" data-report-restore-menu aria-expanded="${!!S.reportRestoreOpen}">Put back… <small>${left.length} left out</small><span class="chev">${S.reportRestoreOpen ? "▴" : "▾"}</span></button>${S.reportRestoreOpen ? `<div class="rs-menu">${left.map(([path, label, where]) => `<button data-report-restore-one="${esc(path)}"><span>${esc(label)}</span><small>${esc(where)}</small></button>`).join("")}${left.length > 1 ? `<button class="all" data-report-restore>Put back all ${left.length}</button>` : ""}</div>` : ""}</div>` : ""}<button class="rbtn wide" data-report-rewrite>↻ Rewrite the draft</button>`
+    + `<h4>Detail</h4><label title="Open or fold every row's details"><input type="checkbox" data-report-allopen${S.reportAllOpen ? " checked" : ""}>Open every row's details</label><div class="rs-sub">Internal groundwork</div><div class="rs-seg">${GROUND_MODES.map(([k, label]) => `<button data-report-ground="${k}"${hint(GROUND_TIP[k])}${groundMode(d) === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${label}</button>`).join("")}</div><div class="note">Sign-in, roles, config and refactors readers don't see. Hidden by default.</div>`
+    + `<h4>Draft</h4><div class="note">Written by Claude from each milestone's brief and PRs, in product terms. Click any sentence to change it; hover a line to leave it out. Edits are saved with the draft.</div>${left.length ? `<div class="rs-restore"><button class="rbtn wide" data-report-restore-menu aria-expanded="${!!S.reportRestoreOpen}" title="Pick a left-out row to put back">Put back… <small>${left.length} left out</small><span class="chev">${S.reportRestoreOpen ? "▴" : "▾"}</span></button>${S.reportRestoreOpen ? `<div class="rs-menu">${left.map(([path, label, where]) => `<button data-report-restore-one="${esc(path)}"${hint(`Put ${label} back in the report`)}><span>${esc(label)}</span><small>${esc(where)}</small></button>`).join("")}${left.length > 1 ? `<button class="all" data-report-restore title="Put every left-out row back">Put back all ${left.length}</button>` : ""}</div>` : ""}</div>` : ""}<button class="rbtn wide" data-report-rewrite title="Ask Claude to write the draft again">↻ Rewrite the draft</button>`
     : `<div class="note">The draft shows here once Claude has written it.</div>`;
-  const foot = d ? `<label class="rconfirm"><input type="checkbox" data-report-ok${S.report.ok ? " checked" : ""}${published ? " disabled" : ""}>I've read it through</label><span class="rdest">→ <code>Development › Quests › ${esc(S.project?.project?.title || "")} › ${esc(name)}</code></span><span class="sp"></span><button class="rbtn" data-report-pdf title="Print the report as you see it, details open, and save it as PDF">Download PDF</button><button class="rbtn" data-report-copy>Copy for Slack</button>`
-    + (published ? (url ? `<a class="rbtn primary" href="${esc(url)}" target="_blank" rel="noopener">Published ↗</a>` : `<button class="rbtn primary" disabled>Published</button>`) : publishing ? `<button class="rbtn primary busy" disabled aria-busy="true"><span class="rspin"></span>Publishing…</button>` : `<button class="rbtn primary" data-report-publish${S.report.ok && r?.status === "ready" ? "" : " disabled"}>Publish</button>`)
-    : `<span class="sp"></span><button class="rbtn" data-report-close>Close</button>`;
+  const foot = d ? `<label class="rconfirm" title="Confirm you read the draft, so it can be published"><input type="checkbox" data-report-ok${S.report.ok ? " checked" : ""}${published ? " disabled" : ""}>I've read it through</label><span class="rdest">→ <code>Development › Quests › ${esc(S.project?.project?.title || "")} › ${esc(name)}</code></span><span class="sp"></span><button class="rbtn" data-report-pdf title="Print the report as you see it, details open, and save it as PDF">Download PDF</button><button class="rbtn" data-report-copy title="Copy the report as text, ready for Slack">Copy for Slack</button>`
+    + (published ? (url ? `<a class="rbtn primary" href="${esc(url)}" target="_blank" rel="noopener" title="Open the published report in a new tab">Published ↗</a>` : `<button class="rbtn primary" disabled title="Already published">Published</button>`) : publishing ? `<button class="rbtn primary busy" disabled aria-busy="true" title="Publishing the report"><span class="rspin"></span>Publishing…</button>` : `<button class="rbtn primary" data-report-publish${S.report.ok && r?.status === "ready" ? ' title="Publish the report"' : ` disabled title="${r?.status !== "ready" ? "Wait for the draft to be ready" : "Tick I've read it through first"}"`}>Publish</button>`)
+    : `<span class="sp"></span><button class="rbtn" data-report-close title="Close the report">Close</button>`;
   const scrolled = [".rpreview", ".rside"].map((q) => el.querySelector?.(q)?.scrollTop || 0);
-  el.innerHTML = `<div class="rmodal" role="dialog" aria-modal="true" aria-label="Quest report"><div class="rmhead"><b>${final ? "Quest report" : "Status report"}${name ? ` · ${esc(name)}` : ""}</b><span class="sub">${esc(d?.cover?.label || "")}</span><span class="sp"></span><button class="close-x" data-report-close aria-label="Close">✕</button></div><aside class="rside">${side}</aside><div class="rpreview">${body}</div><div class="rmfoot">${foot}</div></div>`;
+  el.innerHTML = `<div class="rmodal" role="dialog" aria-modal="true" aria-label="Quest report"><div class="rmhead"><b>${final ? "Quest report" : "Status report"}${name ? ` · ${esc(name)}` : ""}</b><span class="sub">${esc(d?.cover?.label || "")}</span><span class="sp"></span><button class="close-x" data-report-close aria-label="Close" title="Close the report">✕</button></div><aside class="rside">${side}</aside><div class="rpreview">${body}</div><div class="rmfoot">${foot}</div></div>`;
   [".rpreview", ".rside"].forEach((q, i) => { const box = el.querySelector?.(q); if (box) box.scrollTop = scrolled[i]; });
 }
 function reportAt(path) {
@@ -4099,8 +4108,8 @@ function questSheet() {
   $("sheet-head").innerHTML = `<span class="sid">Quest</span><h2>${esc(P.project.title)}</h2><div class="muted">${esc(P.project.summary || "")}</div>`;
   $("sheet-body").innerHTML = `
     <div class="sec"><div class="qlinks-sheet">${asanaBtn(P.project)}${syncBtn(P.project)}${questLinks(q)}</div>${asanaMeta(P.project)}</div>
-    <div class="sec"><h3>Epics</h3>${P.epics.map((E) => `<div class="commit"><span class="sid">${esc(E.quest || "")}</span><span><a data-epic-sheet="${esc(E.id)}">${esc(E.title)}</a></span><span class="muted">${tally(E)} landed</span></div>`).join("")}</div>
-    ${tasks.length ? `<div class="sec"><h3>Tasks</h3>${tasks.map((t) => `<div class="commit"><span>${t.asana?.completed ? "✓" : "○"}</span><span>${safeUrl(t.asana?.url) ? `<a href="${esc(safeUrl(t.asana.url))}" target="_blank" rel="noopener">${esc(t.title)} ↗</a>` : esc(t.title)}</span><span></span></div>`).join("")}</div>` : ""}
+    <div class="sec"><h3>Epics</h3>${P.epics.map((E) => `<div class="commit"><span class="sid">${esc(E.quest || "")}</span><span><a data-epic-sheet="${esc(E.id)}" title="Open this epic's details">${esc(E.title)}</a></span><span class="muted">${tally(E)} landed</span></div>`).join("")}</div>
+    ${tasks.length ? `<div class="sec"><h3>Tasks</h3>${tasks.map((t) => `<div class="commit"><span>${t.asana?.completed ? "✓" : "○"}</span><span>${safeUrl(t.asana?.url) ? `<a href="${esc(safeUrl(t.asana.url))}" target="_blank" rel="noopener" title="Open the task in Asana in a new tab">${esc(t.title)} ↗</a>` : esc(t.title)}</span><span></span></div>`).join("")}</div>` : ""}
     ${briefSec(q.doc, "Document")}`;
 }
 function questSection(text, ref) {
@@ -4113,7 +4122,7 @@ function questSection(text, ref) {
 }
 function questSec(ref) {
   const p = questOf().doc, t = S.briefs[p], part = t && questSection(t, ref);
-  return `<div class="sec"><h3>Brief<a data-quest>Whole quest ›</a></h3>${part ? `<div class="md">${md(part)}</div>` : t === undefined ? `<div class="muted">Loading…</div>` : `<div class="muted">${esc(ref)} not found in ${esc(p)}</div>`}</div>`;
+  return `<div class="sec"><h3>Brief<a data-quest title="Open the whole quest">Whole quest ›</a></h3>${part ? `<div class="md">${md(part)}</div>` : t === undefined ? `<div class="muted">Loading…</div>` : `<div class="muted">${esc(ref)} not found in ${esc(p)}</div>`}</div>`;
 }
 
 const HEAD_ICONS = [["about", "💡"], ["goal", "🎯"], ["objective", "🎯"], ["acceptance", "✅"], ["success criteria", "🏆"], ["files in scope", "📁"], ["files", "📁"],
@@ -4132,7 +4141,7 @@ function iconSheetHeads() {
 }
 
 function md(src) {
-  const inline = (t) => esc(t).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, label, href) => `<a href="${reachable(href)}" target="_blank" rel="noopener">${label} ↗</a>`).replace(/`([^`]+)`/g, (_, c) => mockLink(c, `<code>${c}</code>`) || `<code>${c}</code>`).replace(/(^|[\s(])([\w./-]*mock\/[\w./#-]*[\w/])/g, (all, pre, ref) => ((a) => (a ? pre + a : all))(mockLink(ref, ref))).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|\W)_([^_]+)_(?=\W|$)/g, "$1<i>$2</i>");
+  const inline = (t) => esc(t).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, label, href) => `<a href="${reachable(href)}" target="_blank" rel="noopener" title="Open in a new tab">${label} ↗</a>`).replace(/`([^`]+)`/g, (_, c) => mockLink(c, `<code>${c}</code>`) || `<code>${c}</code>`).replace(/(^|[\s(])([\w./-]*mock\/[\w./#-]*[\w/])/g, (all, pre, ref) => ((a) => (a ? pre + a : all))(mockLink(ref, ref))).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|\W)_([^_]+)_(?=\W|$)/g, "$1<i>$2</i>");
   const out = [];
   let list = null, code = null, indent = "", inList = false;
   const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };

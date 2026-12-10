@@ -259,7 +259,7 @@ class HtmlPreviewAndStories(unittest.TestCase):
     def test_locally_the_preview_and_the_story_keep_their_markup(self):
         files = {**FILES, "plan-m1.html": "<p>plan</p>"}
         shown = self.run_probe("(async () => {" + OPEN_PLAN + "})()", **files)
-        self.assertIn(f'<a href="/plan-m1.html" target="_blank" rel="noopener">Open in a new tab ↗</a>', shown["opened"])
+        self.assertIn(f'<a href="/plan-m1.html" target="_blank" rel="noopener" title="Open the preview in a new tab">Open in a new tab ↗</a>', shown["opened"])
         self.assertIn(f'<iframe {SANDBOX} referrerpolicy="no-referrer" src="/plan-m1.html"', shown["opened"])
         self.assertNotIn("Full view", shown["opened"])
         picture, _ = self.run_probe(SHOW_DS, **files)
