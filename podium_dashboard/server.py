@@ -783,7 +783,8 @@ def make_handler(root):
             if first == "owner":
                 return self.give(urllib.parse.unquote(url.path[len("/owner/"):]), parse_qs(url.query, keep_blank_values=True).get("to", [None])[0])
             if first == "status":
-                return self.state(urllib.parse.unquote(url.path[len("/status/"):]), parse_qs(url.query).get("to", [""])[0])
+                q = parse_qs(url.query)
+                return self.state(urllib.parse.unquote(url.path[len("/status/"):]), q.get("to", [""])[0], q.get("reason", [None])[0])
             if first == "priority":
                 return self.priority(urllib.parse.unquote(url.path[len("/priority/"):]), parse_qs(url.query).get("level", [""])[0])
             if first == "report-comment":
@@ -1074,17 +1075,18 @@ def make_handler(root):
             p.save()
             self.reply(200, {"id": x["id"], "priority": x.get("priority")})
 
-        def state(self, mid, to):
-            """POST /status/<milestone>?to=open|later|closed (paused is later): anyone may put off, close (dropped) or reopen a
-            milestone, refused while it is working or once it landed or moved. Written to podium.json at once; it needs
-            no watcher."""
+        def state(self, mid, to, reason=None):
+            """POST /status/<milestone>?to=open|later|closed|external[&reason=...] (paused is later): anyone may put off,
+            close (dropped), reopen or stop on something outside the run (external) a milestone, refused once it landed
+            or moved, and while it is working for anything but external. Written to podium.json at once; it needs no
+            watcher."""
             if to not in STATES:
-                return self.reply(400, {"error": "to is open, later or closed"})
+                return self.reply(400, {"error": "to is open, later, closed or external"})
             p = load_podium(root)
             if not self.milestone_of(p, mid):
                 return
             try:
-                status = set_milestone_state(p, mid, to)
+                status = set_milestone_state(p, mid, to, reason if to == "external" else None)
             except (Building, Finished) as e:
                 return self.reply(409, {"error": str(e)})
             self.reply(200, {"id": mid, "status": status})

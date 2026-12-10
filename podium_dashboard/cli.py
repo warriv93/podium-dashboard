@@ -165,6 +165,16 @@ COMMANDS
         that changes a milestone nobody owns claims it this way first.
     release <milestone>
         Give up your milestone; refused (exit 1) when it is someone else's.
+    state <milestone> open|later|closed|external [--reason TEXT]
+        Set the milestone's state as the Podium's Status menu does, with a
+        `status` event, pulling first and pushing at once when the run syncs:
+        later puts it off, closed drops it, external stops it on something
+        outside the run (another team, a third party, an answer the user must
+        fetch), shown as "Waiting on external" with --reason kept as
+        waitingOn. Leaving draft or todo, or working for external, keeps that
+        status in resumeTo, and open restores it; leaving external clears
+        waitingOn. Prints `<milestone> <status>`. Refused (exit 1) on a landed
+        or moved milestone, and on a working one for anything but external.
     assume <question> <choice> <why> [--story [<milestone>/]ID] [--short TEXT]
         Record an assumption made while the user is unavailable: appends
         {at, milestone, story, question, choice, why, short, status: open} to the
@@ -337,7 +347,7 @@ from podium_dashboard import (__version__, allocate, artifact, decisions, doctor
                               replay, sync, tokens, undo, update)
 from podium_dashboard.commands import (cmd_assume, cmd_assumptions, cmd_batch, cmd_claim, cmd_get, cmd_hours, cmd_human,
                                        cmd_init, cmd_log, cmd_ls, cmd_move, cmd_next_id, cmd_ready, cmd_release,
-                                       cmd_requests, cmd_set, cmd_settle, cmd_status, cmd_whoami)
+                                       cmd_requests, cmd_set, cmd_settle, cmd_state, cmd_status, cmd_whoami)
 from podium_dashboard.plugins import asana
 from podium_dashboard.state import Ambiguous, NotFound, Podium, find_run
 
@@ -348,6 +358,7 @@ COMMANDS = {"status": cmd_status, "get": cmd_get, "set": cmd_set, "batch": cmd_b
             "ls": cmd_ls, "human": cmd_human, "hours": cmd_hours, "assume": cmd_assume, "assumptions": cmd_assumptions,
             "settle": cmd_settle, "move": cmd_move, "log": cmd_log, "requests": cmd_requests, "init": cmd_init,
             "sync": sync.cmd_sync, "whoami": cmd_whoami, "claim": cmd_claim, "release": cmd_release,
+            "state": cmd_state,
             "asana": asana.cmd_asana, "self-update": update.cmd_self_update, "tokens": tokens.cmd_tokens,
             "finding": findings.cmd_finding, "findings": findings.cmd_findings, "decision": decisions.cmd_decision,
             "decisions": decisions.cmd_decisions, "ports": ports.cmd_ports, "artifact": artifact.cmd_artifact}

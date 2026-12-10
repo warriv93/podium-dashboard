@@ -73,8 +73,9 @@ Never synced either: `repos/**`, `worktrees/**`, `*.logs/**`, `*.tmp`, `*.remote
 | `value` | optional: `{"level": "high"\|"medium"\|"low", "why": "<short reason>"}`, what the milestone is worth, shown as the Value box under What and Why |
 | `effort` | optional: `{"level": "small"\|"medium"\|"large", "why": "<short reason>"}`, what it costs to build, shown as the Effort box beside Value |
 | `verdict` | optional: one line weighing value against effort ("Quick win: cheap, and it unblocks M4"), shown under the two boxes when either is set |
-| `status` | `draft`, `later` (`parked`, from older runs, reads as later), `todo`, `working`, `done`, `dropped`, `moved` (folded into another milestone by `podium move`) |
-| `resumeTo` | `draft` or `todo`: the status a milestone put off for later or dropped from the Podium left, which reopening it restores |
+| `status` | `draft`, `later` (`parked`, from older runs, reads as later), `todo`, `working`, `external` (waiting on something outside the run, set by `podium state`), `done`, `dropped`, `moved` (folded into another milestone by `podium move`) |
+| `resumeTo` | `draft` or `todo`, or `working` for an `external` one: the status a milestone put off for later, dropped or set waiting on external left, which reopening it restores |
+| `waitingOn` | what an `external` milestone waits on, shown beside its badge; cleared when it leaves `external` |
 | `movedTo` | a moved milestone's target. The Podium greys its card with a "Moved to <id>" pill that opens the target, and unticking Finished in the State menu hides it like a landed one; it counts as neither landed nor open |
 | `includes` | ids of the milestones moved into this one, in the order they were moved; the card says "includes <ids>" |
 | `cut` | `{pattern, valuable, kept}`: the splitting pattern that cut it (a slug), whether a user notices it, and why it stays when not (`podium set milestone:<id> cut=<json>`). `valuable: false` with `kept` shows a small "infra" tag whose tooltip is `kept` |

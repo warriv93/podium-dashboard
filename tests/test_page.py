@@ -2006,13 +2006,14 @@ class HostileRun(unittest.TestCase):
         items, foot = self.status_menu(self.SHEET)
         self.assertEqual(items, [("open", "Ready", "", True), ("later", "Later", "", False),
                                  ("planning", "Planning", "Plan milestone starts it", False), ("working", "Working on", "the build starts it", False),
-                                 ("done", "Landed", "when its PRs merge", False), ("closed", "Dropped", "", False)])
-        self.assertEqual(foot, "Ready reopens as Draft until the milestone has stories, and shows Waiting while a dependency is open.")
+                                 ("external", "Waiting on external", "", False), ("done", "Landed", "when its PRs merge", False), ("closed", "Dropped", "", False)])
+        self.assertEqual(foot, "Ready reopens as Draft until the milestone has stories, and shows Waiting while a dependency is open. "
+                               "From Waiting on external it returns to where it was.")
         self.assertIn('<span class="state-wrap"><button class="state-pick" data-state-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change the status">'
                       '<span class="badge waiting">Waiting on dependencies</span></button>', self.probe())
 
     def test_the_status_pulldown_ticks_the_state_the_milestone_is_in_and_says_ready_reopens_it(self):
-        for status, ticked in (("draft", "open"), ("later", "later"), ("dropped", "closed")):
+        for status, ticked in (("draft", "open"), ("later", "later"), ("dropped", "closed"), ("external", "external")):
             with self.subTest(status=status):
                 items, _ = self.status_menu(f'msOf("M3").status = "{status}", {self.SHEET}')
                 self.assertEqual([to for to, _, _, on in items if on], [ticked])
@@ -2029,6 +2030,28 @@ class HostileRun(unittest.TestCase):
         maps, _ = self.maps(run, probe='msOf("M3").status')
         self.assertEqual(self.probe(), "later")
         self.assertIn('<div class="fms later" data-expand-ms="M3" data-id="M3" tabindex="0" aria-expanded="false">', maps[0])
+
+    def test_a_milestone_waiting_on_external_shows_its_badge_and_reason_on_the_card_and_the_sheet(self):
+        run = self.priority_run()
+        run["epics"][1]["milestones"][1].update(status="external", waitingOn="Legal <signs> off")
+        maps, _ = self.maps(run, probe='(openSheet({ ms: "M3" }), renderSheet(), document.getElementById("sheet-head").innerHTML + document.getElementById("sheet-body").innerHTML)')
+        card = re.search(r'<div class="fms [^"]*"[^>]*data-id="M3".*?(?=<div class="fms |$)', maps[0], re.S).group(0)
+        self.assertTrue(card.startswith('<div class="fms external" '), card[:60])
+        self.assertIn('<div class="foot"><span class="badge external">Waiting on external</span><span class="fwhy">Legal &lt;signs&gt; off</span>', card)
+        self.assertIn('<span class="badge external">Waiting on external</span></button></span><span class="fwhy">Legal &lt;signs&gt; off</span>', self.probe())
+        self.assertIn("<dt>Status</dt><dd>Waiting on external · Legal &lt;signs&gt; off</dd>", self.probe())
+
+    def test_a_milestone_waiting_on_external_is_not_building_and_sorts_with_the_ones_needing_attention(self):
+        run = self.priority_run()
+        run["epics"][1]["milestones"][1].update(status="external", phase="build", resumeTo="working")
+        self.maps(run, probe='[isBuilding(msOf("M3")), onRadar(msOf("M3")), SORT_RANK.status(msOf("M3"), {})[0], STATUS_RANK.waits]')
+        self.assertEqual(self.probe(), [False, False, 0, 0])
+
+    def test_picking_waiting_on_external_posts_it_and_says_so(self):
+        self.maps(probe='(async () => { const calls = [], said = []; toast = (t) => said.push(t);'
+                        ' globalThis.fetch = async (p, o) => (calls.push([p, o && o.method]), { ok: true, status: 200, json: async () => ({ status: "external" }) });'
+                        ' await setMsState("M3", "external"); return [calls, msOf("M3").status, said]; })()')
+        self.assertEqual(self.probe(), [[["/status/M3?to=external", "POST"]], "external", ["Marking M3 waiting on external…", "M3 waiting on external"]])
 
     def test_a_later_milestones_badge_reads_later(self):
         self.maps(self.priority_run(), probe='(msOf("M3").status = "later", openSheet({ ms: "M3" }), renderSheet(), document.getElementById("sheet-head").innerHTML)')
@@ -2052,7 +2075,7 @@ class HostileRun(unittest.TestCase):
 
     def test_an_open_card_has_the_same_status_pulldown_and_a_closed_card_a_plain_badge(self):
         items, _ = self.status_menu('closeSheet(), expand("M3"), S.statePick = "M3"', where='$("map").innerHTML')
-        self.assertEqual([to for to, _, _, _ in items], ["open", "later", "planning", "working", "done", "closed"])
+        self.assertEqual([to for to, _, _, _ in items], ["open", "later", "planning", "working", "external", "done", "closed"])
         card = self.open_card(self.probe())
         self.assertIn('<div class="foot"><span class="state-wrap"><button class="state-pick" data-state-pick="M3" aria-haspopup="menu" aria-expanded="true" title="Change the status">'
                       '<span class="badge waiting">Needs M2</span></button>', card)
@@ -2237,10 +2260,11 @@ class HostileRun(unittest.TestCase):
     def test_each_milestone_card_shows_its_state_as_a_coloured_rail_and_a_glyph(self):
         css = open(PAGE).read()
         for state, glyph, word, colour in (("done", "✓", "Landed", "var(--green)"), ("working", "●", "In progress", "var(--accent)"),
-                                           ("waits", "!", "Waiting on you", "var(--amber)"), ("failed", "✕", "Failed", "var(--red)")):
+                                           ("waits", "!", "Waiting on you", "var(--amber)"), ("external", "↗", "Waiting on external", "var(--amber)"),
+                                           ("failed", "✕", "Failed", "var(--red)")):
             self.assertIn(f'.fms.{state} .fidrow::before {{ content: "{glyph}" / "{word}"; color: {colour}; }}', css)
         self.assertIn('.fms .fidrow::before { content: "○" / "Not started";', css)
-        self.assertIn(".fms, .fms.working, .fms.waits, .fms.waitfor, .fms.failed { border-left-width: 4px; }", css)
+        self.assertIn(".fms, .fms.working, .fms.waits, .fms.waitfor, .fms.external, .fms.failed { border-left-width: 4px; }", css)
         self.assertIn(".fms.done { border-left-color: var(--green-dot); }", css)
 
     def test_work_in_progress_is_blue_so_green_only_means_landed(self):

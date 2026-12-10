@@ -397,6 +397,25 @@ class StatusWaiting(Cli):
         self.assertTrue(all(line.endswith(" · waiting for M10, ['x']") for line in lines), lines)
 
 
+class State(Cli):
+    def test_state_external_with_a_reason_stops_a_working_milestone_and_open_restores_it(self):
+        run = self.run_at(os.path.join(self.tmp, "run"))
+        out = self.podium("--dir", run, "state", "M1", "external", "--reason", "Payments team API key").stdout
+        self.assertEqual(out, "M1 external\n")
+        m = self.state(run)["epics"][0]["milestones"][0]
+        self.assertEqual({k: m.get(k) for k in ("status", "resumeTo", "waitingOn")},
+                         {"status": "external", "resumeTo": "working", "waitingOn": "Payments team API key"})
+        self.assertEqual(self.podium("--dir", run, "state", "M1", "open").stdout, "M1 working\n")
+        self.assertNotIn("waitingOn", self.state(run)["epics"][0]["milestones"][0])
+
+    def test_state_refuses_later_on_a_working_milestone_and_a_reason_for_anything_but_external(self):
+        run = self.run_at(os.path.join(self.tmp, "run"))
+        self.assertIn("M1 is in progress: stop it first", self.podium("--dir", run, "state", "M1", "later", code=1).stderr)
+        self.assertIn("state <milestone>", self.podium("--dir", run, "state", "M1", "later", "--reason", "x", code=1).stderr)
+        self.assertIn("state <milestone>", self.podium("--dir", run, "state", "M1", "gone", code=1).stderr)
+        self.assertEqual(self.state(run)["epics"][0]["milestones"][0]["status"], "working")
+
+
 TWO_M4 = {"project": {"title": "T"}, "active": {"epic": "us1", "milestone": "M4"},
           "epics": [{"id": "us1", "milestones": [{"id": "M4", "title": "Login", "owner": "simon", "status": "working",
                                                   "stories": [{"id": "S1", "status": "todo", "deps": []}]}]},

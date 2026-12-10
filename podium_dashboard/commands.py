@@ -463,37 +463,64 @@ class Finished(Exception):
     pass
 
 
-STATES = ("open", "later", "paused", "closed")
-STATE_STATUS = {"later": "later", "paused": "later", "closed": "dropped"}
-STATE_WORD = {"open": "reopened", "later": "put off for later", "paused": "put off for later", "closed": "closed"}
+STATES = ("open", "later", "paused", "closed", "external")
+STATE_STATUS = {"later": "later", "paused": "later", "closed": "dropped", "external": "external"}
+STATE_WORD = {"open": "reopened", "later": "put off for later", "paused": "put off for later", "closed": "closed",
+              "external": "waiting on external"}
 
 
-def set_milestone_state(p, milestone_id, state):
-    """Open, put off (later; paused is the same) or close (dropped) the milestone, as anyone in the run may from the
-    Podium, with a `status` event; pulled first and pushed after in a synced run. Putting off or closing an open one keeps the status it left in
-    `resumeTo`, which opening restores (else todo once it has stories, draft before). Raises Building while it is
-    working and Finished once it landed or moved. Returns its status after."""
+def set_milestone_state(p, milestone_id, state, reason=None):
+    """Open, put off (later; paused is the same), close (dropped) or stop the milestone on something outside the run
+    (external, its `reason` kept as `waitingOn`), as anyone in the run may from the Podium, with a `status` event;
+    pulled first and pushed after in a synced run. Leaving draft, todo or (for external only) working keeps that status
+    in `resumeTo`, which opening restores (else todo once it has stories, draft before); working is restored only
+    straight from external. Raises Building while it is working, unless the state is external, and Finished once it
+    landed or moved. Returns its status after."""
     if p.synced():
         sync.pull(p)
     m = p.milestone(milestone_id)
     status = m.get("status")
-    if status == "working":
+    if status == "working" and state != "external":
         raise Building(f"{m['id']} is in progress: stop it first")
     if status in ("done", "moved"):
         raise Finished(f"{m['id']} has {'landed' if status == 'done' else 'moved'}")
+    if state == "external" and status == "external" and not reason:
+        reason = m.get("waitingOn")
     if state == "open":
-        to = status if status in ("draft", "todo") else m.get("resumeTo") if m.get("resumeTo") in ("draft", "todo") else "todo" if m.get("stories") else "draft"
+        back = ("draft", "todo", "working") if status == "external" else ("draft", "todo")
+        to = status if status in ("draft", "todo") else m.get("resumeTo") if m.get("resumeTo") in back else "todo" if m.get("stories") else "draft"
         m.pop("resumeTo", None)
     else:
         to = STATE_STATUS[state]
-        if status in ("draft", "todo"):
+        if status in ("draft", "todo") or (status == "working" and to == "external"):
             m["resumeTo"] = status
-    if to == status:
+    if to == status and (to != "external" or reason == m.get("waitingOn")):
         return status
+    if to == "external" and reason:
+        m["waitingOn"] = reason
+    else:
+        m.pop("waitingOn", None)
     m["status"] = to
-    p.event("status", m["id"], text=f"{m['id']} {STATE_WORD[state]}")
+    word = STATE_WORD[state] + (f": {reason}" if to == "external" and reason else "")
+    p.event("status", m["id"], text=f"{m['id']} {word}")
     saved(p, f"{m['id']} {STATE_WORD[state]} by {p.me}")
     return to
+
+
+def cmd_state(p, args):
+    reason, rest = None, list(args)
+    if "--reason" in rest:
+        i = rest.index("--reason")
+        if i + 1 >= len(rest):
+            sys.exit("state <milestone> open|later|closed|external [--reason TEXT]")
+        reason = rest[i + 1]
+        del rest[i:i + 2]
+    if len(rest) != 2 or rest[1] not in STATES or (reason and rest[1] != "external"):
+        sys.exit("state <milestone> open|later|closed|external [--reason TEXT]")
+    try:
+        print(f"{rest[0]} {set_milestone_state(p, rest[0], rest[1], reason)}")
+    except (Building, Finished) as e:
+        sys.exit(str(e))
 
 def cmd_claim(p, args):
     force, rest = "--force" in args, [a for a in args if a != "--force"]

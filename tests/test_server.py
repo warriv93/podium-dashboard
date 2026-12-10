@@ -951,7 +951,7 @@ class State(Server):
     def test_puts_off_closes_and_reopens_a_milestone_with_no_watcher(self):
         self.run_with()
         self.assertEqual(self.call("POST", "/status/M9?to=later")[0], 404)
-        self.assertEqual(self.call("POST", "/status/M2?to=gone"), (400, {"error": "to is open, later or closed"}))
+        self.assertEqual(self.call("POST", "/status/M2?to=gone"), (400, {"error": "to is open, later, closed or external"}))
         self.assertEqual(self.call("POST", "/status/M2?to=later"), (200, {"id": "M2", "status": "later"}))
         self.assertEqual({k: self.milestone("M2").get(k) for k in ("status", "resumeTo")}, {"status": "later", "resumeTo": "todo"})
         self.assertEqual(self.call("POST", "/status/M2?to=closed"), (200, {"id": "M2", "status": "dropped"}))
@@ -995,6 +995,44 @@ class State(Server):
                 self.run_with(status=status)
                 self.assertEqual(self.call("POST", "/status/M2?to=closed"), (409, {"error": error}))
                 self.assertEqual(self.milestone("M2")["status"], status)
+
+
+    def test_waiting_on_external_from_todo_keeps_the_reason_and_reopening_restores_todo_and_clears_it(self):
+        self.run_with()
+        self.assertEqual(self.call("POST", "/status/M2?to=external&reason=Legal%20signs%20off"), (200, {"id": "M2", "status": "external"}))
+        self.assertEqual({k: self.milestone("M2").get(k) for k in ("status", "resumeTo", "waitingOn")},
+                         {"status": "external", "resumeTo": "todo", "waitingOn": "Legal signs off"})
+        self.assertEqual(self.call("POST", "/status/M2?to=open"), (200, {"id": "M2", "status": "todo"}))
+        self.assertEqual({k for k in ("resumeTo", "waitingOn") if k in self.milestone("M2")}, set())
+        self.assertEqual([e["text"] for e in self.events()[-2:]], ["M2 waiting on external: Legal signs off", "M2 reopened"])
+
+    def test_a_working_milestone_may_wait_on_external_and_reopening_returns_it_to_working(self):
+        self.run_with()
+        self.assertEqual(self.call("POST", "/status/M1?to=external"), (200, {"id": "M1", "status": "external"}))
+        self.assertEqual(self.milestone("M1")["resumeTo"], "working")
+        self.assertNotIn("waitingOn", self.milestone("M1"))
+        self.assertEqual(self.call("POST", "/status/M1?to=open"), (200, {"id": "M1", "status": "working"}))
+        self.assertNotIn("resumeTo", self.milestone("M1"))
+
+    def test_leaving_external_for_later_clears_the_reason_and_reopening_never_restores_working(self):
+        self.run_with(status="working", phase="build")
+        self.call("POST", "/status/M2?to=external&reason=vendor")
+        self.assertEqual(self.call("POST", "/status/M2?to=later"), (200, {"id": "M2", "status": "later"}))
+        self.assertNotIn("waitingOn", self.milestone("M2"))
+        self.assertEqual(self.call("POST", "/status/M2?to=open"), (200, {"id": "M2", "status": "draft"}))
+
+    def test_a_new_reason_on_a_milestone_already_waiting_on_external_replaces_the_old_one(self):
+        self.run_with(status="external", resumeTo="todo", waitingOn="old")
+        self.assertEqual(self.call("POST", "/status/M2?to=external"), (200, {"id": "M2", "status": "external"}))
+        self.assertFalse(os.path.exists(os.path.join(self.pod, "events.jsonl")))
+        self.assertEqual(self.call("POST", "/status/M2?to=external&reason=new"), (200, {"id": "M2", "status": "external"}))
+        self.assertEqual(self.milestone("M2")["waitingOn"], "new")
+
+    def test_a_landed_or_moved_milestone_cannot_wait_on_external(self):
+        for status, error in (("done", "M2 has landed"), ("moved", "M2 has moved")):
+            with self.subTest(status=status):
+                self.run_with(status=status)
+                self.assertEqual(self.call("POST", "/status/M2?to=external"), (409, {"error": error}))
 
 
 class Owner(Server):
