@@ -214,11 +214,13 @@ const node = (key) => (els[key] ||= element());
 const FILES = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
 const STORED = {};
 const ADDED = [];
+const snapOf = (doc) => ({ exists: doc != null, data: () => doc ?? undefined });
 const fakeDb = (db) => ({
-  use(name) {
+  async use(name) {
     if (db.throws) throw new Error("no " + name);
-    return { collection: () => ({ add: async (record) => { if (db.refuses) throw new Error("denied"); ADDED.push(record); return "p" + ADDED.length; },
-                                   get: async (id) => db.docs?.[id] ?? null }) };
+    const doc = (id) => ({ id, get: async () => snapOf(db.docs?.[id]) });
+    return { collection: () => ({ add: async (record) => { if (db.refuses) throw new Error("denied"); ADDED.push(record); return doc("p" + ADDED.length); },
+                                   doc }) };
   },
 });
 Object.assign(globalThis, {

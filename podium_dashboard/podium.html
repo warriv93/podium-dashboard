@@ -1408,13 +1408,19 @@ function snapshotSource(config) {
 const makeSource = (config) => (config ? snapshotSource(config) : localSource());
 const source = makeSource(window.PODIUM_SOURCE ?? BAKED_SOURCE);
 const hosted = source.kind !== "local";
-function pressChannel(claude) {
+const docData = (snap) => (!snap || snap.exists === false ? null : typeof snap.data === "function" ? snap.data() : snap);
+async function pressChannel(claude) {
   try {
-    const collection = claude?.use?.("db")?.collection("presses");
-    return collection ? { add: (record) => collection.add(record), get: (id) => collection.get(id) } : null;
+    const db = await claude?.use?.("db"), collection = db?.collection?.("presses");
+    if (!collection) return null;
+    const refs = {};
+    return {
+      add: async (record) => { const ref = await collection.add(record); refs[ref.id] = ref; return ref.id; },
+      get: async (id) => docData(await (refs[id] || collection.doc(id)).get()),
+    };
   } catch { return null; }
 }
-const presses = pressChannel(window.claude);
+let presses = null;
 if (!hosted) fetch("/info", { cache: "no-store" }).then((r) => r.json()).then(setInfo).catch(() => {});
 function normalize(e) {
   if (!e.milestones) {
@@ -4704,7 +4710,7 @@ $("quality").addEventListener("toggle", () => (S.qualityTouched = true), { once:
 setFavicon("");
 renderRuns();
 poll();
-if (hosted && presses) resumePresses();
+if (hosted) pressChannel(window.claude).then((channel) => { presses = channel; if (presses) resumePresses(); });
 if (!hosted) {
   setInterval(() => { if (!document.hidden || Date.now() - lastPoll >= HIDDEN_POLL_MS) poll(); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
