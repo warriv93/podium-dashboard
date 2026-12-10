@@ -212,11 +212,20 @@ function element() {
 }
 const node = (key) => (els[key] ||= element());
 const FILES = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
+const STORED = {};
+const ADDED = [];
+const fakeDb = (db) => ({
+  use(name) {
+    if (db.throws) throw new Error("no " + name);
+    return { collection: () => ({ add: async (record) => { if (db.refuses) throw new Error("denied"); ADDED.push(record); return "p" + ADDED.length; },
+                                   get: async (id) => db.docs?.[id] ?? null }) };
+  },
+});
 Object.assign(globalThis, {
   window: globalThis, location: { href: "http://127.0.0.1:8765/", hostname: "127.0.0.1", port: "8765", hash: "", ...FILES.location }, innerWidth: 1400, scrollY: 0,
   document: { getElementById: node, querySelector: (s) => node("query " + s), querySelectorAll: () => [], documentElement: element(),
               addEventListener: (type, f) => (LISTENERS[type] ||= []).push(f), visibilityState: "visible", hidden: false, title: "", createElement: element },
-  localStorage: { getItem: (k) => (FILES.localStorage || {})[k] ?? null, setItem() {}, removeItem() {} },
+  localStorage: { getItem: (k) => STORED[k] ?? (FILES.localStorage || {})[k] ?? null, setItem: (k, v) => { STORED[k] = String(v); }, removeItem: (k) => { STORED[k] = null; } },
   addEventListener() {}, getComputedStyle: () => ({ position: "sticky" }), matchMedia: () => ({ matches: false }), scrollTo: (o) => SCROLLS.push(o), requestAnimationFrame: (f) => (f(), 0),
   setInterval: (f, ms) => (INTERVALS.push(ms), 0), setTimeout: () => 0, MutationObserver: class { observe() {} }, CSS: { escape: String }, Node: { TEXT_NODE: 3 },
   Blob: class { constructor(parts, { type = "" } = {}) { this.type = type; this.text = parts.map((p) => (typeof p === "string" ? p : String.fromCharCode(...p))).join(""); } },
@@ -230,6 +239,7 @@ Object.assign(globalThis, {
 });
 const PROTO = Object.getOwnPropertyNames(Object.prototype);
 if (FILES.source) window.PODIUM_SOURCE = FILES.source;
+if (FILES.db) window.claude = fakeDb(FILES.db);
 URL.createObjectURL = (blob) => `blob:${blob.type}|${blob.text}`;
 /*PAGE*/
 (async () => {
@@ -259,6 +269,8 @@ URL.createObjectURL = (blob) => `blob:${blob.type}|${blob.text}`;
   if (gained.length) throw new Error(`Object.prototype gained ${gained}`);
   OUT.push("FETCHED " + esc(JSON.stringify(FETCHED)));
   OUT.push("INTERVALS " + JSON.stringify(INTERVALS));
+  OUT.push("ADDED " + esc(JSON.stringify(ADDED)));
+  OUT.push("STORED " + esc(JSON.stringify(STORED)));
   OUT.push("SCROLLS " + JSON.stringify(SCROLLS));
   OUT.push("FLASHED " + JSON.stringify(Object.keys(els).filter((k) => els[k].classes.has("flash")).map((k) => /data-id="([^"]*)"/.exec(k)?.[1])));
   OUT.push(`TITLE ${esc(document.title)}`);
@@ -347,18 +359,20 @@ def two_milestones_holding(ms_id, building, build_all=False):
                       {"id": "us2", "title": "US2", "milestones": [second]}]}
 
 
+CLICK_TAG = r"""const click = (tag) => {
+    const dataset = {};
+    for (const [, k, v] of tag.matchAll(/ data-([a-z-]+)="([^"]*)"/g)) dataset[k.replace(/-(.)/g, (_, c) => c.toUpperCase())] = v.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const target = { dataset, disabled: / disabled\b/.test(tag), closest: (sel) => (sel.split(",").some((part) => { const m = /^\[data-([a-z-]+)\]$/.exec(part.trim()); return m && m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()) in dataset; }) ? target : null) };
+    LISTENERS.click.forEach((f) => f({ target, stopPropagation() {} }));
+  };"""
+
 CLICK_EVERY_CONTROL = r"""(async () => {
   const calls = [];
   globalThis.fetch = async (p, o) => (calls.push(String(p)), { ok: true, status: o?.method === "POST" && String(p).startsWith("/handoff/") ? 409 : 200, headers: { get: () => "text/plain" }, json: async () => ({ reviewed: { type: "reviewed", by: "ann" } }), text: async () => "t" });
   globalThis.navigator = { clipboard: { writeText: async () => {} } };
   poll = () => {};
   const CONTROL = /<(?:button|span|div|a|input)\b[^>]*\bdata-(?:act|give|state-of|prio-of|looked|asana-done|copy|release)=[^>]*>/g;
-  const click = (tag) => {
-    const dataset = {};
-    for (const [, k, v] of tag.matchAll(/ data-([a-z-]+)="([^"]*)"/g)) dataset[k.replace(/-(.)/g, (_, c) => c.toUpperCase())] = v.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-    const target = { dataset, disabled: / disabled\b/.test(tag), closest: (sel) => (sel.split(",").some((part) => { const m = /^\[data-([a-z-]+)\]$/.exec(part.trim()); return m && m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()) in dataset; }) ? target : null) };
-    LISTENERS.click.forEach((f) => f({ target, stopPropagation() {} }));
-  };
+  /*CLICK*/
   const second = () => $("map").innerHTML.split('<div class="fms ').filter((c) => c.includes("Second")).join("");
   S.prioPick = S.statePick = S.ownerMenu = "REF";
   S.project.people = { ann: {}, bo: {} };
@@ -369,7 +383,7 @@ CLICK_EVERY_CONTROL = r"""(async () => {
   const tags = shown.flatMap((h) => h.match(CONTROL) || []);
   for (const tag of tags) { click(tag); await new Promise((r) => setImmediate(r)); }
   return { calls, tags: tags.length };
-})()"""
+})()""".replace("/*CLICK*/", CLICK_TAG)
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node to run the page's script")

@@ -70,6 +70,7 @@ class HostedPage(unittest.TestCase):
 
     def test_a_snapshot_page_sets_no_interval_and_the_local_page_sets_its_polls(self):
         self.assertEqual(line(self.hosted(), "INTERVALS"), [])
+        self.assertEqual(line(self.page(source=SNAPSHOT, db={}), "INTERVALS"), [])
         self.assertTrue(line(self.local(), "INTERVALS"))
 
     def test_hosted_is_true_for_a_snapshot_and_false_with_no_config(self):
@@ -124,11 +125,26 @@ class HostedPage(unittest.TestCase):
         self.assertEqual(self.acting(output), set())
         self.assertEqual(line(output, "FETCHED"), [])
 
+    def test_a_hosted_walk_with_a_db_renders_only_the_three_planning_menus_and_makes_no_request(self):
+        for db in ({}, {"throws": True}):
+            output = self.hosted_walk(db=db)
+            planning = {"prio-pick", "state-pick", "owner-menu"}
+            self.assertEqual(self.acting(output), planning if not db else set(), db)
+            self.assertEqual(line(output, "FETCHED"), [])
+
     def test_a_hosted_run_with_sync_on_shows_no_fetch_button(self):
         self.assertEqual(self.acting(self.hosted_walk(run={**HOSTILE_RUN, "sync": {"enabled": True}})), set())
 
     def test_the_same_walk_served_locally_renders_the_acting_controls_the_pinned_list_names(self):
         self.assertGreaterEqual(self.acting(self.local_walk()), {"act", "state-pick", "prio-pick", "owner-menu", "runs-menu", "looked"})
+
+    def test_the_local_page_still_posts_the_three_menus_to_the_server_even_with_a_db(self):
+        probe = 'Promise.all([setPriority("M3", "must"), setMsState("M3", "later"), giveMs("M3", "ann")]).then(() => 0)'
+        fetched = line(self.page(**RUN_FILES, db={}, probe=probe), "FETCHED")
+        self.assertTrue(any(p.startswith("/priority/M3") for p in fetched), fetched)
+        self.assertTrue(any(p.startswith("/status/M3") for p in fetched), fetched)
+        self.assertTrue(any(p.startswith("/owner/M3") for p in fetched), fetched)
+        self.assertEqual(line(self.page(**RUN_FILES, db={}, probe="0"), "ADDED"), [])
 
     def test_the_badge_reads_when_and_by_whom_it_was_published_and_links_the_localhost_podium(self):
         output = self.hosted('[$("live").lastElementChild.textContent, $("live").title, new Date("%s").toLocaleString([], %s)]' % (SNAPSHOT["at"], BADGE_TIME))

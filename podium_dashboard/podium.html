@@ -158,6 +158,11 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size:
 .fms.dropped:has(.state-menu) { opacity: 1; }
 .vhint { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-size: 11px; font-weight: 650; white-space: nowrap; cursor: help; align-self: center; }
 .ownwrap { position: relative; display: inline-flex; flex: none; }
+.saving { opacity: .65; }
+.state { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--gray-soft); color: var(--text-2); }
+.state.saved { background: var(--green-soft); color: var(--green); }
+.state.refused { background: var(--red-soft); color: var(--red); }
+.reload { margin-left: 4px; padding: 1px 8px; border: 1px solid var(--line-2); border-radius: 999px; background: none; font: inherit; font-size: 11px; color: var(--text); cursor: pointer; }
 .ownbtn { display: inline-flex; padding: 0; border: 0; background: none; font: inherit; color: inherit; border-radius: 999px; cursor: pointer; }
 :is(.owner-menu, .prio-pick-menu) { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: flex; flex-direction: column; gap: 2px; min-width: 190px; padding: 6px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow-hi); text-align: left; }
 :is(.owner-menu, .prio-pick-menu) button { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -1213,6 +1218,7 @@ function phases() {
 }
 const maxAttempts = () => Number(S.project?.orchestrator?.maxAttempts) || 2;
 const canAct = () => !hosted;
+const canPlan = () => canAct() || (hosted && !!presses);
 const orch = () => (hosted ? null : [S.info?.orchestrator, S.project?.orchestrator].find((o) => o?.command) || null);
 const orchCmd = () => orch()?.command || "";
 const SERVER_DOWN = "The Podium server didn't accept that: is it running? Start it with podium server --detach";
@@ -1402,6 +1408,13 @@ function snapshotSource(config) {
 const makeSource = (config) => (config ? snapshotSource(config) : localSource());
 const source = makeSource(window.PODIUM_SOURCE ?? BAKED_SOURCE);
 const hosted = source.kind !== "local";
+function pressChannel(claude) {
+  try {
+    const collection = claude?.use?.("db")?.collection("presses");
+    return collection ? { add: (record) => collection.add(record), get: (id) => collection.get(id) } : null;
+  } catch { return null; }
+}
+const presses = pressChannel(window.claude);
 if (!hosted) fetch("/info", { cache: "no-store" }).then((r) => r.json()).then(setInfo).catch(() => {});
 function normalize(e) {
   if (!e.milestones) {
@@ -1657,7 +1670,8 @@ const ownerChip = (m, chip = ownerDot) => (m?.owner ? chip(m.owner, isMe(m.owner
 const mineOrNobody = (ms) => !sharedRun(S.project) || !msOf(ms)?.owner || isMe(msOf(ms).owner);
 const myAssumptions = () => (S.project?.assumptions || []).filter((a) => mineOrNobody(a.milestone));
 const shared = () => !!S.project && (!!S.project.people && typeof S.project.people === "object" || S.project.epics.some((E) => (E.milestones || []).some((m) => m.owner)));
-const claimBtn = (m, where = "") => (canAct() && shared() && !m.owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}" title="Claim it, or give it to a colleague">Claim</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>` : "");
+const shownOwner = (m) => ({ ...m, owner: pendingTo(msRef(m), "owner") ?? m.owner });
+const claimBtn = (m, where = "") => (canPlan() && shared() && !shownOwner(m).owner && !["done", "dropped", "moved"].includes(m.status) ? `<span class="ownwrap"><button class="claim" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}" title="${hosted ? "Give it to someone in the run" : "Claim it, or give it to a colleague"}">${hosted ? "Assign" : "Claim"}</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>${pendingMarker(msRef(m), "owner")}` : "");
 const runPeople = () => [...new Set([...Object.keys(S.project?.people || {}), S.info?.me].filter(Boolean))].sort();
 const stillBuilding = (m) => (m.stories || []).some((s) => ["working", "approval"].includes(s.status));
 function ownerMenu(m) {
@@ -1665,8 +1679,8 @@ function ownerMenu(m) {
   const row = (who, label) => `<button role="menuitemradio" aria-checked="${owner === who}" data-give="${esc(msRef(m))}" data-to="${esc(who)}"${busy ? ` disabled${hint(`${m.id} is building: stop it first`)}` : hint(who ? `Give ${m.id} to ${isMe(who) ? "yourself" : who}` : `Unassign ${m.id}`)}>${who ? untitled(ownerDot(who, who)) : `<span class="owner dot none">–</span>`}<span>${esc(label)}</span>${owner === who ? `<b class="tick">✓</b>` : ""}</button>`;
   return `<div class="owner-menu" role="menu" aria-label="Owner of ${esc(m.id)}">${busy ? `<div class="owner-note">${esc(m.id)} is building: stop it first</div>` : ""}${[...new Set([...runPeople(), owner].filter(Boolean))].sort().map((who) => row(who, isMe(who) ? `${who} (you)` : who)).join("")}${owner ? row("", "Unassign") : ""}</div>`;
 }
-const ownerMenuBtn = (m, chip, where = "") => !canAct() ? chip : `<span class="ownwrap"><button class="ownbtn" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}"${hint(m.owner ? `Change who owns ${m.id} (now ${isMe(m.owner) ? "you" : m.owner})` : `Change who owns ${m.id}`)}>${untitled(chip)}</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>`;
-const ownerOrClaim = (m, chip) => ((c) => (c ? ownerMenuBtn(m, c) : claimBtn(m)))(ownerChip(m, chip));
+const ownerMenuBtn = (m, chip, where = "") => !canPlan() ? chip : `<span class="ownwrap${pendingClass(msRef(m), "owner")}"><button class="ownbtn" data-owner-menu="${esc(where + msRef(m))}" aria-haspopup="menu" aria-expanded="${S.ownerMenu === where + msRef(m)}"${hint(m.owner ? `Change who owns ${m.id} (now ${isMe(m.owner) ? "you" : m.owner})` : `Change who owns ${m.id}`)}>${untitled(chip)}</button>${S.ownerMenu === where + msRef(m) ? ownerMenu(m) : ""}</span>${pendingMarker(msRef(m), "owner")}`;
+const ownerOrClaim = (m, chip) => ((c) => (c ? ownerMenuBtn(m, c) : claimBtn(m)))(ownerChip(shownOwner(m), chip));
 function setOwnerMenu(id) { S.ownerMenu = id; render(); }
 async function setRunsMenu(open) {
   S.runsMenu = open;
@@ -1713,6 +1727,7 @@ function handedBanner() {
 }
 async function giveMs(id, to) {
   setOwnerMenu(null);
+  if (hosted) return press("owner", id, to);
   toast(to ? `Giving ${id} to ${isMe(to) ? "you" : to}…` : `Unassigning ${id}…`);
   try {
     const r = await fetch(`/owner/${encodeURIComponent(id)}?to=${encodeURIComponent(to)}`, { method: "POST" });
@@ -2007,26 +2022,30 @@ const STATUS_NOTE = "Ready reopens as Draft until the milestone has stories, and
 const stateOf = (m) => (PAUSED.includes(m.status) ? "later" : m.status === "dropped" ? "closed" : m.status === "external" ? "external" : "open");
 const canSetState = (m) => !!m && !isResearch(m) && !["working", "done", "moved"].includes(m.status);
 function statusPick(m, badge) {
-  if (!canAct() || !canSetState(m)) return badge;
-  const now = stateOf(m), ref = msRef(m), open = S.statePick === ref;
+  if (!canPlan() || !canSetState(m)) return badge;
+  const ref = msRef(m), now = pendingTo(ref, "status") ?? stateOf(m), open = S.statePick === ref;
+  const pending = pendingTo(ref, "status");
+  const [, shownCls, shownLabel] = STATUS_ITEMS.find(([to]) => to && to === pending) || [];
+  if (shownLabel) badge = `<span class="badge ${shownCls}">${shownLabel}</span>`;
   const item = ([to, cls, label, why]) => (to
     ? `<button role="menuitemradio" aria-checked="${now === to}" data-state-to="${to}" data-state-of="${esc(ref)}"${hint(now === to ? `${m.id} is ${label} now` : `Set ${m.id} to ${label}`)}><span class="badge ${cls}">${label}</span>${now === to ? `<b class="tick">✓</b>` : to === "open" ? "<small>reopens it</small>" : ""}</button>`
     : `<button class="derived" disabled${hint(`Can't pick ${label}: ${why}`)}><span class="badge ${cls}">${label}</span><small>${why}</small></button>`);
   const menu = `<div class="prio-pick-menu state-menu" role="menu" aria-label="Status of ${esc(m.id)}"><span class="mhead">Status</span>${STATUS_ITEMS.map(item).join("")}<p class="foot-note">${STATUS_NOTE}</p></div>`;
-  return `<span class="state-wrap"><button class="state-pick" data-state-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}"${hint(`Change ${m.id}'s status`)}>${untitled(badge)}</button>${open ? menu : ""}</span>`;
+  return `<span class="state-wrap${pendingClass(ref, "status")}"><button class="state-pick" data-state-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}"${hint(`Change ${m.id}'s status`)}>${untitled(badge)}</button>${open ? menu : ""}</span>${pendingMarker(ref, "status")}`;
 }
 function setStatePick(id) { S.statePick = id; S.prioPick = null; render(); }
 function prioPick(ref, x) {
-  const now = PRIO[x?.priority] ? x.priority : "", open = S.prioPick === ref;
+  const now = PRIO[pendingTo(ref, "priority") ?? x?.priority] ? pendingTo(ref, "priority") ?? x.priority : "", open = S.prioPick === ref;
   const pill = (v) => prioPill({ priority: v }) || `<span class="prio nice" title="Nice to have">Nice to have</span>`;
   const label = (v) => (PRIO[v] ? `${PRIO[v]} have` : "Nice to have");
-  if (!canAct()) return pill(now);
+  if (!canPlan() || (hosted && ref.startsWith("epic/"))) return pill(now);
   const prios = PICKS.map(([v]) => `<button role="menuitemradio" aria-checked="${now === v}" data-prio="${v}" data-prio-of="${esc(ref)}"${hint(`Set ${ref.replace(/^epic\//, "")} to ${label(v)}`)}>${untitled(pill(v))}${now === v ? `<b class="tick">✓</b>` : ""}</button>`).join("");
   const menu = `<div class="prio-pick-menu" role="menu" aria-label="Priority of ${esc(ref.replace(/^epic\//, ""))}">${prios}</div>`;
-  return `<span class="prio-wrap"><button class="prio-pick" data-prio-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}"${hint(`Change ${ref.replace(/^epic\//, "")}'s priority`)}>${untitled(pill(now))}</button>${open ? menu : ""}</span>`;
+  return `<span class="prio-wrap${pendingClass(ref, "priority")}"><button class="prio-pick" data-prio-pick="${esc(ref)}" aria-haspopup="menu" aria-expanded="${open}"${hint(`Change ${ref.replace(/^epic\//, "")}'s priority`)}>${untitled(pill(now))}</button>${open ? menu : ""}</span>${pendingMarker(ref, "priority")}`;
 }
 function setPrioPick(ref) { S.prioPick = ref; S.statePick = null; render(); }
 async function setPriority(ref, level) {
+  if (hosted) { S.prioPick = null; return press("priority", ref, level || "nice"); }
   const epic = ref.startsWith("epic/") ? ref.slice(5) : null, id = epic ?? ref;
   if (refuseDotted(id)) return;
   S.prioPick = null;
@@ -2039,6 +2058,7 @@ async function setPriority(ref, level) {
 }
 const STATE_DOING = { __proto__: null, open: ["Reopening", "reopened"], later: ["Putting off", "put off for later"], closed: ["Closing", "closed"], external: ["Marking", "waiting on external"] };
 async function setMsState(id, to) {
+  if (hosted) { S.statePick = null; return press("status", id, to); }
   if (refuseDotted(id)) return;
   S.statePick = null;
   render();
@@ -2050,6 +2070,74 @@ async function setMsState(id, to) {
   if (m && body?.status) m.status = body.status;
   toast(`${id} ${STATE_DOING[to][1]}`);
   render();
+}
+const PRESS_POLL_MS = 30000;
+const PRESS_STORE = "podium-presses";
+const pressKey = (ref, kind) => ref + "|" + kind;
+const pendingOf = (ref, kind) => S.pending?.[pressKey(ref, kind)];
+const pendingTo = (ref, kind) => ((p) => (p && p.state !== "refused" ? p.to : undefined))(pendingOf(ref, kind));
+const pendingClass = (ref, kind) => (pendingOf(ref, kind)?.state === "saving" ? " saving" : "");
+const pressLabel = (p) => (p.kind === "priority" ? `priority → ${PRIO[p.to] || "Nice to have"}`
+  : p.kind === "status" ? `status → ${STATUS_ITEMS.find(([to]) => to === p.to)?.[2] || p.to}` : p.to ? `owner → ${p.to}` : "owner → nobody");
+function pendingMarker(ref, kind) {
+  const p = pendingOf(ref, kind);
+  if (!p) return "";
+  if (p.state === "saving") return ` <span class="state saving"${hint("Written to the artifact's storage; applies when a Podium publisher next runs")}>Saving…</span>`;
+  if (p.state === "saved") return ` <span class="state saved"${hint("Applied to the run; the next snapshot shows it")}>✓ Saved</span><button class="reload" data-reload${hint("Reload for the newest snapshot")}>Reload</button>`;
+  return ` <span class="state refused"${hint(p.why || "")}>Couldn't save</span>`;
+}
+const storedPresses = () => { try { return JSON.parse(localStorage.getItem(runKey(PRESS_STORE)) || "[]").filter((p) => p && typeof p.id === "string"); } catch { return []; } };
+const storePresses = (list) => { try { localStorage.setItem(runKey(PRESS_STORE), JSON.stringify(list)); } catch { /* private mode */ } };
+const forgetPress = (id) => storePresses(storedPresses().filter((p) => p.id !== id));
+const unhandledPresses = () => Object.values(S.pending || {}).filter((p) => p.state === "saving" && p.id);
+let pressTimer = null;
+function watchPresses() {
+  if (unhandledPresses().length && pressTimer === null) pressTimer = setInterval(pollPresses, PRESS_POLL_MS);
+  else if (!unhandledPresses().length && pressTimer !== null) { clearInterval(pressTimer); pressTimer = null; }
+}
+function settlePress(p, handled) {
+  if (handled.state === "applied") p.state = "saved";
+  else {
+    p.state = "refused";
+    p.why = handled.why || "the publisher refused it";
+    forgetPress(p.id);
+    toast(`Couldn't save ${pressLabel(p)}: ${p.why}`);
+  }
+}
+async function pollPresses() {
+  for (const p of unhandledPresses()) {
+    const handled = (await presses.get(p.id).catch(() => null))?.handled;
+    if (handled) settlePress(p, handled);
+  }
+  watchPresses();
+  render();
+}
+async function resumePresses() {
+  S.pending = S.pending || {};
+  for (const p of storedPresses()) {
+    const handled = (await presses.get(p.id).catch(() => null))?.handled;
+    if (handled && Date.parse(handled.at) <= Date.parse(source.meta.at)) { forgetPress(p.id); continue; }
+    S.pending[pressKey(p.ref, p.kind)] = { ...p, state: "saving" };
+    if (handled) settlePress(S.pending[pressKey(p.ref, p.kind)], handled);
+  }
+  watchPresses();
+  if (S.project) render();
+}
+async function press(kind, ref, to) {
+  const key = pressKey(ref, kind), p = { kind, ref, to, state: "saving" };
+  S.pending = { ...S.pending, [key]: p };
+  toast(`Saving ${pressLabel(p)}…`);
+  render();
+  try {
+    p.id = await presses.add({ v: 1, kind, milestone: ref, to, at: new Date().toISOString() });
+  } catch {
+    p.state = "refused";
+    p.why = "the owner hasn't allowed edits";
+    toast(`Couldn't save ${pressLabel(p)}: ${p.why}`);
+    return render();
+  }
+  storePresses([...storedPresses().filter((x) => pressKey(x.ref, x.kind) !== key), { id: p.id, kind, ref, to }]);
+  watchPresses();
 }
 const msDesc = (m) => ((t) => (t ? `<span class="fdesc">${esc(t)}</span>` : ""))(m.summary || m.goal);
 function openHead(m, foot) {
@@ -3423,7 +3511,7 @@ function milestoneSheet(m) {
     claimBtn(m, "sheet:"),
   ].join(" ");
   const q = m.quality?.gate;
-  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(msRef(m), m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${externalWhy(m)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(m))}</div><h2>${esc(m.title)}</h2>${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
+  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(msRef(m), m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${externalWhy(m)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(shownOwner(m)))}</div><h2>${esc(m.title)}</h2>${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
   $("sheet-body").innerHTML = `
     ${aboutSec(m)}
     ${asanaAsk(m)}
@@ -4311,6 +4399,7 @@ document.addEventListener("click", (ev) => {
   if (rg) { goRun(rg.dataset.runGo); return; }
   const ip = ev.target.closest("a.inpage");
   if (ip) { ev.preventDefault?.(); followHash(ip.getAttribute("href")); return; }
+  if (ev.target.closest("[data-reload]")) { location.reload(); return; }
   if (ev.target.closest("[data-runs-menu]")) { setRunsMenu(!S.runsMenu); return; }
   const om = ev.target.closest("[data-owner-menu]"), give = ev.target.closest("[data-give]");
   if (om) { setOwnerMenu(S.ownerMenu === om.dataset.ownerMenu ? null : om.dataset.ownerMenu); return; }
@@ -4615,6 +4704,7 @@ $("quality").addEventListener("toggle", () => (S.qualityTouched = true), { once:
 setFavicon("");
 renderRuns();
 poll();
+if (hosted && presses) resumePresses();
 if (!hosted) {
   setInterval(() => { if (!document.hidden || Date.now() - lastPoll >= HIDDEN_POLL_MS) poll(); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
