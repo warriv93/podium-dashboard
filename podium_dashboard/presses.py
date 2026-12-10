@@ -140,26 +140,32 @@ def mark(p, press_, state, why=None):
 
 
 def taken_ids(p):
+    """The ids this machine handled, each with the MARK line it printed (None from an older list of ids)."""
     try:
         with open(os.path.join(p.dir, TAKEN)) as f:
             found = json.load(f)
     except (OSError, ValueError):
-        return set()
-    return {x for x in found if isinstance(x, str)} if isinstance(found, list) else set()
+        return {}
+    if isinstance(found, list):
+        return {x: None for x in found if isinstance(x, str)}
+    return {k: v for k, v in found.items() if isinstance(v, str) or v is None} if isinstance(found, dict) else {}
 
 
-def take(p, taken, press_id):
-    taken.add(press_id)
-    write_atomic(os.path.join(p.dir, TAKEN), json.dumps(sorted(taken)))
+def take(p, taken, press_id, marked):
+    taken[press_id] = marked
+    write_atomic(os.path.join(p.dir, TAKEN), json.dumps(taken, sort_keys=True))
 
 
 def apply(p, presses, taken):
-    """Apply each press neither handled nor in `taken` that passes `check`, adding its id to `taken`. Returns the
-    output lines: APPLIED, REFUSED or SKIP for each, a MARK after each it handled, and the DRAINED count."""
+    """Apply each press neither handled nor in `taken` that passes `check`, adding its id and MARK to `taken`. Returns
+    the output lines: APPLIED, REFUSED or SKIP for each, a MARK after each it handled (again for one in `taken` the db
+    still holds unhandled, whose MARK never got written), and the DRAINED count."""
     lines, counts = [], {"applied": 0, "refused": 0, "skipped": 0}
     for x in presses:
         if x.handled or x.id in taken:
             lines.append(f"SKIP {x.id} handled")
+            if not x.handled and taken.get(x.id):
+                lines.append(taken[x.id])
             counts["skipped"] += 1
             continue
         why = check(p, x)
@@ -176,5 +182,5 @@ def apply(p, presses, taken):
                 why = str(e) if isinstance(e, (Building, Finished)) else milestone_refusal(p, x.milestone) or "no such milestone"
                 lines += [f"REFUSED {said}: {why}", mark(p, x, "refused", why)]
                 counts["refused"] += 1
-        take(p, taken, x.id)
+        take(p, taken, x.id, lines[-1])
     return lines + ["DRAINED " + " ".join(f"{k}={n}" for k, n in counts.items())]

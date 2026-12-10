@@ -202,10 +202,10 @@ class Validation(PressesCase):
 
 
 class Draining(PressesCase):
-    def test_a_second_drain_of_the_same_file_applies_nothing(self):
+    def test_a_second_drain_of_the_same_unmarked_file_applies_nothing_and_repeats_the_mark(self):
         records = [record("r1", kind="status", milestone="M5", to="later")]
-        self.drain(records)
-        self.assertEqual(self.drain(records), ["SKIP r1 handled", "DRAINED applied=0 refused=0 skipped=1"])
+        first = self.drain(records)
+        self.assertEqual(self.drain(records), ["SKIP r1 handled", first[1], "DRAINED applied=0 refused=0 skipped=1"])
 
     def test_handles_only_the_200_oldest_of_250_unhandled_records_in_order(self):
         records = [record(f"r{i:03}", f"2026-12-10T10:{i // 60:02}:{i % 60:02}Z", kind="priority", milestone="M5",
