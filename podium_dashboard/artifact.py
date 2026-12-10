@@ -1,4 +1,4 @@
-"""podium artifact build [--out <path>] [--budget <MiB>] | record <url> [--out <path>] | stale
+"""podium artifact build [--out <path>] [--budget <MiB>] | record <url> [--out <path>] | stale | presses <file>
 
 The Podium page with the run's files inlined in place of `BAKED_SOURCE`, to publish as one Claude artifact, and the
 record of its last publish in `project.artifact`.
@@ -9,6 +9,8 @@ record of its last publish in `project.artifact`.
              TOOBIG <bytes> <budget>        over the budget with every raster image left out; no file
     record   RECORDED <url>                 project.artifact = {url, by, at, publishedFrom, digest of the built page}
     stale    STALE-NEW (the first time) | STALE    sets project.artifact.staleSince
+    presses  APPLIED|REFUSED|SKIP <id> ... and MARK <id> <doc> per press record, then DRAINED applied=<n> refused=<n>
+             skipped=<n>; sets project.artifact.drainedAt. REFUSED file: <why> alone for a file it can't read.
 """
 import base64
 import glob
@@ -21,7 +23,7 @@ import posixpath
 import re
 import sys
 
-from podium_dashboard import sync, version
+from podium_dashboard import commands, presses, sync, version
 from podium_dashboard.files import NOW, write_atomic
 from podium_dashboard.sync import dicts
 
@@ -310,7 +312,25 @@ def stale(p, args):
     return "STALE-NEW"
 
 
-VERBS = {"build": build, "record": record, "stale": stale}
+def drain(p, args):
+    if len(args) != 1:
+        sys.exit("artifact presses <file>")
+    try:
+        found = presses.read(args[0])
+    except OSError as e:
+        sys.exit(f"podium artifact: {e.strerror}: {args[0]}")
+    except presses.Unreadable as e:
+        return f"REFUSED file: {e}"
+    lines = presses.apply(p, found, presses.taken_ids(p))
+    last = p.data.setdefault("project", {})
+    if not isinstance(last.get("artifact"), dict):
+        last["artifact"] = {}
+    last["artifact"]["drainedAt"] = NOW()
+    commands.saved(p, f"presses drained by {p.me}")
+    return "\n".join(lines)
+
+
+VERBS = {"build": build, "record": record, "stale": stale, "presses": drain}
 
 
 def cmd_artifact(p, args):

@@ -786,6 +786,15 @@ class Priority(Server):
         self.assertEqual(self.milestone("M1")["stories"][0]["status"], "todo")
         self.assertEqual(self.requests(), [])
 
+    def test_logs_a_priority_event_for_a_milestone_and_keeps_its_reply(self):
+        self.serve()
+        self.assertEqual(self.call("POST", "/priority/M2?level=should"), (200, {"id": "M2", "priority": "should"}))
+        with open(os.path.join(self.pod, "events.jsonl")) as f:
+            event = [json.loads(line) for line in f][-1]
+        self.assertEqual({k: event[k] for k in ("type", "milestone", "text")},
+                         {"type": "priority", "milestone": "M2", "text": "M2 priority should"})
+        self.assertNotIn("via", event)
+
     def test_sets_an_epics_priority_under_epic(self):
         self.serve()
         self.assertEqual(self.call("POST", "/priority/epic/e9?level=must")[0], 404)

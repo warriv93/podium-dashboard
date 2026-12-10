@@ -131,7 +131,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 from podium_dashboard import cost, extension, ports, sync, version
-from podium_dashboard.commands import STATES, Building, Finished, give_milestone, set_milestone_state
+from podium_dashboard.commands import (PRIORITIES, STATES, Building, Finished, give_milestone, prioritise, set_milestone_state,
+                                      set_priority)
 from podium_dashboard.files import EMPTY_WHEN_MISSING, MACHINE_FILES, SHARED_FILES, git_argv, progress_files, write_atomic
 from podium_dashboard.human import availability, human_hours, human_state, next_change, set_toggle, write_toggle
 from podium_dashboard.plugins import paseo
@@ -1056,22 +1057,18 @@ def make_handler(root):
         def priority(self, target, level):
             """POST /priority/<milestone>?level=must|should|nice, or /priority/epic/<epic>?level=...: set its
             priority (nice to have clears it). Written to podium.json at once; it needs no watcher."""
-            if level not in ("must", "should", "nice"):
+            if level not in PRIORITIES:
                 return self.reply(400, {"error": "level is must, should or nice"})
             p = load_podium(root)
-            epic = target[len("epic/"):] if target.startswith("epic/") else None
-            if epic is None:
-                x = self.milestone_of(p, target)
-                if not x:
-                    return
-            else:
-                x = next((x for x in (p.epics() if p else []) if x.get("id") == epic), None)
-                if not x:
-                    return self.reply(404, {"error": "unknown epic"})
-            if level == "nice":
-                x.pop("priority", None)
-            else:
-                x["priority"] = level
+            if not target.startswith("epic/"):
+                m = self.milestone_of(p, target)
+                if m:
+                    self.reply(200, {"id": m["id"], "priority": set_priority(p, target, level)})
+                return
+            x = next((x for x in (p.epics() if p else []) if x.get("id") == target[len("epic/"):]), None)
+            if not x:
+                return self.reply(404, {"error": "unknown epic"})
+            prioritise(x, level)
             p.save()
             self.reply(200, {"id": x["id"], "priority": x.get("priority")})
 

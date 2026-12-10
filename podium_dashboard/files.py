@@ -10,7 +10,7 @@ NOW = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
 SHARED_FILES = ["podium.json", "events.jsonl", "handoffs.json", "stories/**"]
 MACHINE_SYNC_KEYS = ("enabled", "remote", "ref", "include", "exclude")
 MACHINE_PATHS = (("updatedAt",), ("orchestrator", "extension"), *(("sync", k) for k in MACHINE_SYNC_KEYS))
-MACHINE_FILES = ["cursor.json", "requests.jsonl", "watcher.json", "server.log", "synced.json"]
+MACHINE_FILES = ["cursor.json", "requests.jsonl", "watcher.json", "server.log", "synced.json", "presses-taken.json"]
 EMPTY_WHEN_MISSING = {"handoffs.json": {}, "events.jsonl": "", "requests.jsonl": ""}
 
 

@@ -276,6 +276,42 @@ Claim a milestone before planning it with `podium claim <milestone>`; `podium re
 
 `podium sync status` prints `ref <ref> OFF`, or `ref <ref> ON <remote>, never saved here`, or `ref <ref> ON <remote>, last save <sha>` with `; changed since` when the run has changed since that save.
 
+## Hosted presses
+
+The hosted Podium writes a planning press (a milestone's priority, status or owner) as one record of its artifact's `presses` collection; the publisher drains them into the run and writes each one back marked handled. The decision is ADR 15.
+
+A record's `data` is `{v: 1, kind, milestone, to, at}`:
+
+| Field | Value |
+| --- | --- |
+| `v` | `1` |
+| `kind` | `priority`, `status` or `owner` |
+| `milestone` | the milestone's ref as the page shows it: `M5`, or `M5@<epic>` when two milestones hold the id; at most 64 characters |
+| `to` | priority `must`, `should` or `nice`; status `open`, `later`, `paused`, `closed` or `external`, as `POST /status` takes; owner a person in `people`, or `""` for nobody |
+| `at` | ISO time of the press, for display only |
+| `handled` | `{state: "applied"\|"refused", why?, at, by}`, written back by the publisher; `by` is its `podium whoami` |
+
+Anything else in `data` is ignored. Records are ordered by the database's `updatedAt`.
+
+`podium artifact presses <file>` reads `ArtifactData list` output saved to `<file>` (a JSON list of `{id, data, version, updatedAt}`, or `{records: [...]}`) and prints a line per record, oldest first, then a count:
+
+```
+APPLIED <id> M5 priority=must
+REFUSED <id> M7 status=closed: M7 is in progress: stop it first
+REFUSED <id>: to is not in this run's people
+SKIP <id> handled
+MARK <id> {"v":1,"kind":"priority","milestone":"M5","to":"must","at":"…","handled":{"state":"applied","at":"…","by":"ann"}}
+DRAINED applied=1 refused=2 skipped=1
+```
+
+- A press is applied with the setter `POST /priority`, `POST /status` or `POST /owner` uses, and refused where that refuses: a status change while the milestone is working (anything but `external`) or once it landed or moved, an owner change while one of its stories builds. Its events carry `via: "hosted"`; a priority change writes a `priority` event.
+- A record that fails a check (`v`, `kind`, `to` for its kind, a milestone ref that names exactly one milestone) is refused as `REFUSED <id>: <why>`, naming none of its values, and changes nothing.
+- `MARK <id> <doc>` follows each applied or refused record: the doc to write back with `ArtifactData set`, which replaces the record. It holds only the fields that passed their check, plus `handled`, so a record's other fields leave the database.
+- A record that carries `handled`, or whose id is in `podium/presses-taken.json`, prints `SKIP <id> handled` and is not applied again. Each handled id is added to `presses-taken.json`, which stays on its machine.
+- A record whose id is not 1-128 of `A-Z a-z 0-9 . _ : -` can't be marked, and is left out.
+- A drain handles at most the 200 oldest unhandled records; the rest wait for the next. A file over 1 MiB, or one that is no record list, prints `REFUSED file: <why>` alone and changes nothing.
+- Each applied press saves the run (and pushes it in a synced run); the drain then sets `project.artifact.drainedAt` and saves once more.
+
 ## Findings
 
 A finding record is one JSON object per line of `findings.jsonl`: `key` (kebab-case, reused when the same problem recurs), `kind` (`retro`, `tokens`, or `design` for a milestone gate's design findings about a `repo:<name>`), `target` (where the fix lands: a skill's name, `podium`, or `repo:<name>`), `title`, `moment` (the evidence: an event, a story id, a sha, a session and tool call), `fix` (`check pointer standard delete access script flag brief model tool`), `severity` (`high` or `normal`), `saving` (tokens per week, `tokens` findings only, optional), `by`, `at`, `run` (the run slug) and `milestone` (the `--milestone` given, else the active one; left out when neither). A resolution is `{"type": "resolved", key, sha, repo, by, at}` or `{"type": "wontfix", key, why, by, at}`; a finding has no `type`.

@@ -426,10 +426,15 @@ class Building(Exception):
     pass
 
 
-def give_milestone(p, milestone_id, to):
+def tagged(via):
+    """The event fields saying which channel a change came through, e.g. `via: hosted`; none for the local Podium."""
+    return {"via": via} if via else {}
+
+
+def give_milestone(p, milestone_id, to, via=None):
     """Make `to` the owner of the milestone (None: nobody), as anyone in the run may from the Podium, with a `handover`
-    event from its owner before and an `owner` event; pulled first and pushed after in a synced run. Raises Building
-    while any of its stories is building or awaits approval. Returns its owner before."""
+    event from its owner before and an `owner` event, each tagged `via`; pulled first and pushed after in a synced run.
+    Raises Building while any of its stories is building or awaits approval. Returns its owner before."""
     if p.synced():
         sync.pull(p)
     m = p.milestone(milestone_id)
@@ -441,10 +446,10 @@ def give_milestone(p, milestone_id, to):
     if to:
         m["owner"] = to
         if owner:
-            p.event("handover", m["id"], **{"from": owner, "to": to})
+            p.event("handover", m["id"], **{"from": owner, "to": to}, **tagged(via))
     else:
         del m["owner"]
-    p.event("owner", m["id"], owner=to)
+    p.event("owner", m["id"], owner=to, **tagged(via))
     p.change("given", milestone=m["id"], to=to, **({"from": owner} if owner else {}))
     saved(p, f"{m['id']} given to {to or 'nobody'} by {p.me}")
     return owner
@@ -463,16 +468,42 @@ class Finished(Exception):
     pass
 
 
+PRIORITIES = ("must", "should", "nice")
+
+
+def prioritise(x, level):
+    """Set an epic's or milestone's priority to `level` in PRIORITIES, nice to have clearing it. Returns whether it
+    changed."""
+    before = x.get("priority")
+    if level == "nice":
+        x.pop("priority", None)
+    else:
+        x["priority"] = level
+    return x.get("priority") != before
+
+
+def set_priority(p, milestone_id, level, via=None):
+    """Set the milestone's priority, as anyone in the run may from the Podium, with a `priority` event tagged `via`;
+    pulled first and pushed after in a synced run. Returns its priority after (None for nice to have)."""
+    if p.synced():
+        sync.pull(p)
+    m = p.milestone(milestone_id)
+    if prioritise(m, level):
+        p.event("priority", m["id"], text=f"{m['id']} priority {level}", **tagged(via))
+        saved(p, f"{m['id']} priority {level} by {p.me}")
+    return m.get("priority")
+
+
 STATES = ("open", "later", "paused", "closed", "external")
 STATE_STATUS = {"later": "later", "paused": "later", "closed": "dropped", "external": "external"}
 STATE_WORD = {"open": "reopened", "later": "put off for later", "paused": "put off for later", "closed": "closed",
               "external": "waiting on external"}
 
 
-def set_milestone_state(p, milestone_id, state, reason=None):
+def set_milestone_state(p, milestone_id, state, reason=None, via=None):
     """Open, put off (later; paused is the same), close (dropped) or stop the milestone on something outside the run
-    (external, its `reason` kept as `waitingOn`), as anyone in the run may from the Podium, with a `status` event;
-    pulled first and pushed after in a synced run. Leaving draft, todo or (for external only) working keeps that status
+    (external, its `reason` kept as `waitingOn`), as anyone in the run may from the Podium, with a `status` event tagged
+    `via`; pulled first and pushed after in a synced run. Leaving draft, todo or (for external only) working keeps that status
     in `resumeTo`, which opening restores (else todo once it has stories, draft before); working is restored only
     straight from external. Raises Building while it is working, unless the state is external, and Finished once it
     landed or moved. Returns its status after."""
@@ -502,7 +533,7 @@ def set_milestone_state(p, milestone_id, state, reason=None):
         m.pop("waitingOn", None)
     m["status"] = to
     word = STATE_WORD[state] + (f": {reason}" if to == "external" and reason else "")
-    p.event("status", m["id"], text=f"{m['id']} {word}")
+    p.event("status", m["id"], text=f"{m['id']} {word}", **tagged(via))
     saved(p, f"{m['id']} {STATE_WORD[state]} by {p.me}")
     return to
 

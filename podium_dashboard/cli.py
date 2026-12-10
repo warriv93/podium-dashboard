@@ -325,12 +325,15 @@ COMMANDS
         file Read in 2 sessions or more) and sequence (the same 3 consecutive tool
         calls in 2 sessions or more). Tokens are usage tokens; a tool result's are its
         characters / 4. --json prints the same as one object. Reads no run.
-    artifact build [--out <path>] [--budget <MiB>] | record <url> [--out <path>] | stale
+    artifact build [--out <path>] [--budget <MiB>] | record <url> [--out <path>] | stale | presses <file>
         build writes the page with the run's files inlined (default podium/artifact.html,
         12 MiB): PUBLISH <path> Podium · <title> <new|changed> <bytes> left-out=<n>,
         CURRENT <url>, OLDER <url> <publishedFrom> or TOOBIG <bytes> <budget>, the last
         three with no file. record stores the publish of the last built page in
         project.artifact with an `artifact` event; stale prints STALE-NEW once, then STALE, until the next record.
+        presses applies the hosted page's priority, status and owner presses saved from
+        `ArtifactData list` to <file>: APPLIED, REFUSED or SKIP <id> per record, a MARK <id> <doc>
+        to write back for each handled, then DRAINED applied=<n> refused=<n> skipped=<n>.
     init --name <name> --command </command> --extension <path to .py> [--phases a,b,c]
         Name the run's orchestrator and its extension module in podium.json's
         `orchestrator` block, creating podium/podium.json when absent.
