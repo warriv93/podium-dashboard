@@ -198,6 +198,8 @@ class Add(Case):
         run = self.run_at("api")
         self.podium(run, "finding", "add", "--key", "Not A Slug", *FINDING, code=1)
         self.podium(run, "finding", "add", "--key", "gate-reran", *FINDING, "--saving", "100", code=1)
+        self.podium(run, "finding", "add", "--key", "gate-reran", *["skill" if a == "feature-qa" else a for a in FINDING],
+                    code=1)
         self.podium(run, "finding", "add", "--key", "gate-reran", *FINDING[:-1], "urgent", code=1)
         self.podium(run, "finding", "resolve", "gate-reran", "--sha", "abc", code=1)
         self.assertFalse(os.path.exists(os.path.join(run, "podium", "events.jsonl")))

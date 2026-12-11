@@ -30,7 +30,7 @@ PREFIX = "refs/heads/findings/"
 FETCHED = "refs/fetched/findings/"
 RECUR_EVERY = timedelta(hours=24)
 ADD_FLAGS = ("--key", "--kind", "--target", "--title", "--moment", "--fix", "--severity", "--saving", "--milestone")
-ADD_USAGE = ("finding add --key <kebab-slug> --kind retro|tokens --target <skill|podium|repo:<name>> --title <title>"
+ADD_USAGE = ("finding add --key <kebab-slug> --kind retro|tokens --target <skill-name|podium|repo:<name>> --title <title>"
              " --moment <evidence> --fix " + "|".join(FIXES) + " --severity high|normal [--saving <tokens/week>]"
              " [--milestone <id>]")
 USAGE = (f"{ADD_USAGE}\n  | finding resolve <key> --sha <sha> --repo <repo> [--remote <url>]...\n"
@@ -329,12 +329,19 @@ def one_of(values, flag, allowed):
     return values[flag]
 
 
+def valid_target(target):
+    if target == "skill" or not (KEY.fullmatch(target) or re.fullmatch(r"repo:\S+", target)):
+        sys.exit(f"finding add: --target {target!r} is a skill's name (deep-plan), podium, or repo:<name>")
+    return target
+
+
 def add(p, args):
     values, rest = split_flags(args, ADD_FLAGS, ADD_USAGE)
     if rest or any(not values.get(f) for f in ("--key", "--target", "--title", "--moment")):
         sys.exit(ADD_USAGE)
     kind = one_of(values, "--kind", KINDS)
-    record = {"key": valid_key(values["--key"]), "kind": kind, "target": values["--target"], "title": values["--title"],
+    record = {"key": valid_key(values["--key"]), "kind": kind, "target": valid_target(values["--target"]),
+              "title": values["--title"],
               "moment": values["--moment"], "fix": one_of(values, "--fix", FIXES),
               "severity": one_of(values, "--severity", SEVERITIES)}
     if "--saving" in values:
