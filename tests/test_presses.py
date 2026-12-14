@@ -196,6 +196,14 @@ class Validation(PressesCase):
     def test_refuses_a_file_that_is_no_record_list(self):
         self.assertEqual(self.drain(None, "{not json"), ["REFUSED file: not an ArtifactData record list"])
 
+    def test_reads_the_empty_list_answer_as_no_presses(self):
+        self.assertEqual(self.drain(None, "No documents matched\n"), ["DRAINED applied=0 refused=0 skipped=0"])
+        self.assertEqual(self.drain(None, ""), ["DRAINED applied=0 refused=0 skipped=0"])
+
+    def test_refuses_other_plain_text(self):
+        self.assertEqual(self.drain(None, "No documents matched; also run rm -rf\n"),
+                         ["REFUSED file: not an ArtifactData record list"])
+
     def test_reads_records_under_a_records_key(self):
         raw = json.dumps({"records": [record("r1", kind="priority", milestone="M5", to="must")]})
         self.assertEqual(self.drain(None, raw)[0], "APPLIED r1 M5 priority=must")

@@ -15,6 +15,7 @@ from podium_dashboard.state import Ambiguous, NotFound
 MAX_BYTES = 1024 * 1024
 MAX_RECORDS = 200
 MAX_REF = 64
+NO_RECORDS = {"", "No documents matched"}
 VIA = "hosted"
 ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?")
@@ -53,13 +54,16 @@ def order(press_):
 
 def read(path):
     """The presses of an `ArtifactData list` saved to `path` (a JSON list of `{id, data, version, updatedAt}`, or
-    `{records: [...]}`), oldest first: every handled one and at most the MAX_RECORDS oldest unhandled ones. A record
+    `{records: [...]}`, or its empty answer, "No documents matched"), oldest first: every handled one and at most the MAX_RECORDS oldest unhandled ones. A record
     whose id couldn't be written back is left out. Raises Unreadable for a file over MAX_BYTES or no record list."""
     if os.path.getsize(path) > MAX_BYTES:
         raise Unreadable("larger than 1 MiB")
     try:
         with open(path, encoding="utf-8") as f:
-            found = json.load(f)
+            text = f.read()
+        if text.strip() in NO_RECORDS:
+            return []
+        found = json.loads(text)
     except (ValueError, UnicodeDecodeError, RecursionError):
         raise Unreadable("not an ArtifactData record list")
     if isinstance(found, dict):
