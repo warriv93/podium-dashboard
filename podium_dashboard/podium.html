@@ -1735,15 +1735,15 @@ async function giveMs(id, to) {
   setOwnerMenu(null);
   if (hosted) return press("owner", id, to);
   toast(to ? `Giving ${id} to ${isMe(to) ? "you" : to}…` : `Unassigning ${id}…`);
-  try {
-    const r = await fetch(`/owner/${encodeURIComponent(id)}?to=${encodeURIComponent(to)}`, { method: "POST" });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) return toast(body.error ? `Couldn't move ${id}: ${body.error}` : "This Podium server predates reassigning — restart it");
-    toast(to ? `${id} is now ${isMe(to) ? "yours" : `${to}'s`}` : `${id} is up for Claim again`);
-    poll();
-  } catch {
-    toast("Couldn't reach the Podium server — start it with podium server --detach");
-  }
+  const { r, body } = await sendAtOnce("owner", id, to, `/owner/${encodeURIComponent(id)}?to=${encodeURIComponent(to)}`);
+  if (!r) return toast("Couldn't reach the Podium server — start it with podium server --detach");
+  if (!r.ok) return toast(body?.error ? `Couldn't move ${id}: ${body.error}` : "This Podium server predates reassigning — restart it");
+  const m = msOf(id);
+  if (m && to) m.owner = to;
+  else if (m) delete m.owner;
+  toast(to ? `${id} is now ${isMe(to) ? "yours" : `${to}'s`}` : `${id} is up for Claim again`);
+  render();
+  poll();
 }
 function renderPeople() {
   const el = $("people"), people = Object.entries(S.info?.people || {});
@@ -2055,22 +2055,31 @@ async function setPriority(ref, level) {
   const epic = ref.startsWith("epic/") ? ref.slice(5) : null, id = epic ?? ref;
   if (refuseDotted(id)) return;
   S.prioPick = null;
-  const r = await fetch(`/priority/${epic ? "epic/" : ""}${idPath(id)}?level=${level || "nice"}`, { method: "POST" }).catch(() => null);
+  const { r } = await sendAtOnce("priority", ref, level, `/priority/${epic ? "epic/" : ""}${idPath(id)}?level=${level || "nice"}`);
   if (!r?.ok) return toast(r ? `Couldn't set ${id}'s priority: ${r.status}` : SERVER_DOWN);
   const x = epic ? S.project.epics.find((E) => E.id === epic) : msOf(id);
   if (x && level) x.priority = level;
   else if (x) delete x.priority;
   render();
 }
+async function sendAtOnce(kind, ref, to, url) {
+  const key = pressKey(ref, kind);
+  S.pending = { ...S.pending, [key]: { kind, ref, to, state: "saving" } };
+  render();
+  const r = await fetch(url, { method: "POST" }).catch(() => null);
+  const body = await r?.json().catch(() => null);
+  const { [key]: _sent, ...rest } = S.pending;
+  S.pending = rest;
+  if (!r?.ok) render();
+  return { r, body };
+}
 const STATE_DOING = { __proto__: null, open: ["Reopening", "reopened"], later: ["Putting off", "put off for later"], closed: ["Closing", "closed"], external: ["Marking", "waiting on external"] };
 async function setMsState(id, to) {
   if (hosted) { S.statePick = null; return press("status", id, to); }
   if (refuseDotted(id)) return;
   S.statePick = null;
-  render();
   toast(`${STATE_DOING[to][0]} ${id}${to === "external" ? " waiting on external" : ""}…`);
-  const r = await fetch(`/status/${idPath(id)}?to=${to}`, { method: "POST" }).catch(() => null);
-  const body = await r?.json().catch(() => null);
+  const { r, body } = await sendAtOnce("status", id, to, `/status/${idPath(id)}?to=${to}`);
   if (!r?.ok) return toast(r ? `Couldn't change ${id}: ${body?.error || r.status}` : SERVER_DOWN);
   const m = msOf(id);
   if (m && body?.status) m.status = body.status;
@@ -2088,7 +2097,7 @@ const pressLabel = (p) => (p.kind === "priority" ? `priority → ${PRIO[p.to] ||
 function pendingMarker(ref, kind) {
   const p = pendingOf(ref, kind);
   if (!p) return "";
-  if (p.state === "saving") return ` <span class="state saving"${hint("Written to the artifact's storage; applies when a Podium publisher next runs")}>Saving…</span>`;
+  if (p.state === "saving") return ` <span class="state saving"${hint(hosted ? "Written to the artifact's storage; applies when a Podium publisher next runs" : "Saving to the run and syncing it in the background")}>Saving…</span>`;
   if (p.state === "saved") return ` <span class="state saved"${hint("Applied to the run; the next snapshot shows it")}>✓ Saved</span><button class="reload" data-reload${hint("Reload for the newest snapshot")}>Reload</button>`;
   return ` <span class="state refused"${hint(p.why || "")}>Couldn't save</span>`;
 }

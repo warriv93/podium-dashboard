@@ -2241,6 +2241,34 @@ class HostileRun(unittest.TestCase):
         self.assertEqual(self.probe(), [[["/priority/M2?level=must", "POST"], ["/priority/epic/e1?level=should", "POST"], ["/priority/M2?level=nice", "POST"]],
                                         "must", "should", None])
 
+    def test_a_picked_level_shows_while_the_server_is_still_saving_it(self):
+        self.maps(self.priority_run(), probe='(async () => { let done; globalThis.fetch = () => new Promise((r) => { done = r; });'
+                        ' const saving = setPriority("M1", "must"); openSheet({ ms: "M1" }); renderSheet();'
+                        ' const during = document.getElementById("sheet-head").innerHTML;'
+                        ' done({ ok: true, status: 200, json: async () => ({}) }); await saving; renderSheet();'
+                        ' return [during, document.getElementById("sheet-head").innerHTML, msOf("M1").priority]; })()')
+        during, after, level = self.probe()
+        self.assertIn('<span class="prio-wrap saving"><button class="prio-pick" data-prio-pick="M1"', during)
+        self.assertIn('<b>★</b>Must</span></button>', during)
+        self.assertIn("Saving…", during)
+        self.assertNotIn("Saving…", after)
+        self.assertEqual(level, "must")
+
+    def test_a_level_the_server_refuses_goes_back_and_says_so(self):
+        self.maps(self.priority_run(), probe='(async () => { const said = []; toast = (t) => said.push(t);'
+                        ' globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });'
+                        ' await setPriority("M1", "must"); openSheet({ ms: "M1" }); renderSheet();'
+                        ' return [document.getElementById("sheet-head").innerHTML.includes("Nice to have"), msOf("M1").priority ?? null, said]; })()')
+        self.assertEqual(self.probe(), [True, None, ["Couldn't set M1's priority: 500"]])
+
+    def test_a_picked_status_shows_while_the_server_is_still_saving_it(self):
+        self.maps(probe='(async () => { let done; globalThis.fetch = () => new Promise((r) => { done = r; }); toast = () => {};'
+                        ' const saving = setMsState("M3", "later"); openSheet({ ms: "M3" }); renderSheet();'
+                        ' const during = document.getElementById("sheet-head").innerHTML;'
+                        ' done({ ok: true, status: 200, json: async () => ({ status: "later" }) }); await saving;'
+                        ' return [during.includes(\'<span class="badge later">Later</span>\'), msOf("M3").status]; })()')
+        self.assertEqual(self.probe(), [True, "later"])
+
     def test_epic_columns_keep_a_width_their_cards_fit_in_and_the_map_scrolls_sideways_past_it(self):
         maps, _ = self.maps()
         self.assertIn('grid-template-columns:minmax(320px, 1fr) minmax(380px, 1.7fr);min-width:752px', maps[0])
