@@ -2242,7 +2242,7 @@ class HostileRun(unittest.TestCase):
                                         "must", "should", None])
 
     def test_a_picked_level_shows_while_the_server_is_still_saving_it(self):
-        self.maps(self.priority_run(), probe='(async () => { let done; globalThis.fetch = () => new Promise((r) => { done = r; });'
+        self.maps(self.priority_run(), probe='(async () => { let done; globalThis.fetch = (p) => (String(p).startsWith("/assets/") ? Promise.resolve({ ok: false }) : new Promise((r) => { done = r; }));'
                         ' const saving = setPriority("M1", "must"); openSheet({ ms: "M1" }); renderSheet();'
                         ' const during = document.getElementById("sheet-head").innerHTML;'
                         ' done({ ok: true, status: 200, json: async () => ({}) }); await saving; renderSheet();'
@@ -2262,7 +2262,7 @@ class HostileRun(unittest.TestCase):
         self.assertEqual(self.probe(), [True, None, ["Couldn't set M1's priority: 500"]])
 
     def test_a_picked_status_shows_while_the_server_is_still_saving_it(self):
-        self.maps(probe='(async () => { let done; globalThis.fetch = () => new Promise((r) => { done = r; }); toast = () => {};'
+        self.maps(probe='(async () => { let done; globalThis.fetch = (p) => (String(p).startsWith("/assets/") ? Promise.resolve({ ok: false }) : new Promise((r) => { done = r; })); toast = () => {};'
                         ' const saving = setMsState("M3", "later"); openSheet({ ms: "M3" }); renderSheet();'
                         ' const during = document.getElementById("sheet-head").innerHTML;'
                         ' done({ ok: true, status: 200, json: async () => ({ status: "later" }) }); await saving;'

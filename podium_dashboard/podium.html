@@ -747,6 +747,15 @@ button.asanabtn:disabled { opacity: .6; cursor: default; }
 .ve-box .b { margin-top: 4px; }
 .ve-box .s { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
 .sheet .ve-box .muted { font-size: 12.5px; }
+.arow { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 13px; }
+.arow + .arow { border-top: 1px solid var(--line); }
+.akind { justify-self: start; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; background: var(--gray-soft); color: var(--text-2); white-space: nowrap; }
+.aname-cell { min-width: 0; overflow-wrap: anywhere; }
+.aname, .afmts a { color: var(--accent); text-decoration: none; cursor: pointer; }
+.aname:hover, .afmts a:hover { text-decoration: underline; }
+.aname.missing { color: var(--text-3); cursor: help; }
+.afmts { display: flex; gap: 6px; font-size: 11.5px; }
+.ashow { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
 .lvl { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; background: var(--gray-soft); color: var(--text-2); }
 .lvl.good { background: var(--green-soft); color: var(--green); }
 .lvl.mid { background: var(--amber-soft); color: var(--amber); }
@@ -1604,6 +1613,7 @@ const buildingMs = () => S.project.epics.flatMap((E) => E.milestones || []).filt
 const msOf = (id) => msList().find((m) => msRef(m) === id) || msList().find((m) => m.id === id) || null;
 const openMs = () => msOf(S.open);
 const canExpand = (m) => !!m && !isResearch(m) && m.status !== "dropped";
+const artName = (a) => a?.name || a?.label || String(a?.path || "").split("/").pop() || "artifact";
 const hasBody = (m) => !!((m.stories || []).length || (m.artifacts || []).length);
 const msBuildAll = (m) => (S.project.buildAll !== undefined && isActiveMs(m) ? !!S.project.buildAll : !!m.buildAll);
 const idPath = (id) => String(id).split("/").map(encodeURIComponent).join("/");
@@ -2235,7 +2245,7 @@ function toggleFold(id) {
 function msBody(m) {
   const stories = m.stories || [], arts = m.artifacts || [];
   if (stories.length) return msTree(m, storyIndex(m));
-  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(msRef(m))}" data-story="A${i + 1}" tabindex="0"${hint(`Open ${a.name || "this artifact"}`)}><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(a.name)}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
+  return arts.length ? `<div class="mrow">${arts.map((a, i) => `<div class="node compact artifact" data-open="${esc(msRef(m))}" data-story="A${i + 1}" tabindex="0"${hint(`Open ${artName(a)}`)}><div class="top"><span class="sid">${esc(a.phase || "doc")}</span></div><span class="title">${esc(artName(a))}</span>${hosted && a.path && !inSnapshot(a.path) ? deskPill() : ""}</div>`).join("")}</div>` : "";
 }
 function storyBadge(m, s, st, map) {
   const wait = esc(depsOf(s).filter((d) => map[d]?.status !== "done").join(", "));
@@ -2562,7 +2572,7 @@ function workingBanner(working) {
 
 /* a mock path is relative to the run dir, which this server hosts; "../" reaches the repo, hosted under /repo/ */
 function mockOf(x) {
-  const a = (x?.artifacts || []).find((a) => a.phase === "mock" || /mock/i.test(a.name || ""));
+  const a = (x?.artifacts || []).find((a) => a.phase === "mock" || /mock/i.test(a.name || a.label || ""));
   const m = x?.mock || (a && { path: a.path });
   if (!m || !(m.path || m.url)) return null;
   const path = typeof m.path === "string" ? m.path : "";
@@ -2637,6 +2647,8 @@ const mockPath = (ref) => {
 };
 const mockRef = (ref) => ((m) => (m ? runHref(m[1]) + (m[2] || "") : null))(mockPath(ref));
 S.mockFound = dict();
+S.assets = dict();
+S.assetsAll = dict();
 function checkMock(h) {
   S.mockFound[h] = null;
   fetch(h.replace(/#.*$/, ""), { cache: "no-store" }).then((r) => { S.mockFound[h] = r.ok; if (!r.ok && $("sheet").classList.contains("on")) renderSheet(); }).catch(() => {});
@@ -3298,6 +3310,10 @@ async function openSheet(sel) {
   $("sheet").classList.add("on"); $("scrim").classList.add("on");
   $("sheet").setAttribute("aria-hidden", "false");
   render();
+  if (r.kind === "ms" && !hosted) {
+    await loadAssets(msRef(r.m));
+    if (S.sel === sel) renderSheet();
+  }
   const path = r.kind === "gates" || r.kind === "decision" ? null : r.kind === "quest" ? questOf().doc : r.kind === "epic" ? r.E.spec || (r.E.quest && questOf()?.doc) : r.kind === "art" ? r.art.path : (r.s || r.m).brief;
   if (path && S.briefs[path] === undefined) {
     await loadDoc(path, r.kind === "quest" ? [path] : [path, `podium/${path}`]);
@@ -3416,7 +3432,7 @@ function renderSheet() {
   if (r.kind === "ms") return milestoneSheet(r.m);
   if (r.kind === "art") {
     const path = r.art.path;
-    $("sheet-head").innerHTML = `<span class="sid">Artifact</span><h2>${esc(r.art.name || S.sel.story)}</h2><div class="muted mono">${esc(path)}</div>`;
+    $("sheet-head").innerHTML = `<span class="sid">Artifact</span><h2>${esc(artName(r.art))}</h2><div class="muted mono">${esc(path)}</div>`;
     $("sheet-body").innerHTML = isHtml(path) ? htmlPreview(path) : briefSec(path, "Document");
     $("sheet").classList.toggle("wide", isHtml(path));
     return;
@@ -3513,6 +3529,45 @@ function valueEffort(m) {
   return `<div class="ve">${estimateBox("Value", m.value, VALUE_TONE)}${estimateBox("Effort", m.effort, EFFORT_TONE)}</div>${m.verdict ? `<div class="verdict">${esc(m.verdict)}</div>` : ""}`;
 }
 
+const ASSET_FOLD = 8;
+const READ_HERE = /\.md$/i;
+const assetHref = (path) => (path.startsWith("../") ? "/repo" + runHref(path.replace(/^(\.\.\/)+/, "")) : runHref(path));
+function assetLink(m, path, label, cls, what) {
+  if (hosted) return inSnapshot(path) ? `<a class="${cls} inpage" href="${esc(docRoute({ ms: msRef(m) }, path))}"${hint(`Open ${what}`)}>${esc(label)}</a>` : deskPill(esc(label));
+  return READ_HERE.test(path) && !path.startsWith("../") ? `<a class="${cls}" data-doc="${esc(path)}" data-base="runDir"${hint(`Read ${what} here`)}>${esc(label)}</a>`
+    : `<a class="${cls}" href="${esc(assetHref(path))}" target="_blank" rel="noopener"${hint(`Open ${what} in a new tab`)}>${esc(label)}</a>`;
+}
+function snapshotAssets(m) {
+  const kinds = [["mock", "Mock"], ["brief", "Brief"], ["spec", "Spec"], ["archive", "Ledger"]];
+  const listed = [...(m.artifacts || []).map((a) => [a?.path, artName(a), a?.phase ? a.phase[0].toUpperCase() + a.phase.slice(1) : "Artifact"]),
+    ...kinds.map(([f, kind]) => [typeof m[f] === "string" ? m[f] : m[f]?.path, null, kind])];
+  const seen = new Set();
+  return listed.filter(([path]) => typeof path === "string" && path && !seen.has(runPath(path)) && seen.add(runPath(path)))
+    .map(([path, name, kind]) => ({ name: name || path.split("/").pop(), kind: String(kind), path, exists: true, formats: [{ path, format: path.split(".").pop() }] }));
+}
+function assetRow(m, a) {
+  const name = !a.exists ? `<span class="aname missing"${hint(`${a.path} is not in the run dir`)}>${esc(a.name)}</span>` : assetLink(m, a.path, a.name, "aname", a.name);
+  const fmts = (a.formats || []).filter((f) => f.exists !== false);
+  const links = fmts.length > 1 ? fmts.map((f) => assetLink(m, f.path, f.format, "afmt", `the ${f.format}`)).join(" ") : "";
+  const when = a.modified && !isNaN(Date.parse(a.modified)) ? ago(Date.parse(a.modified)) : "";
+  return `<div class="arow"><span class="akind">${esc(a.kind)}</span><span class="aname-cell">${name}</span><span class="afmts">${links}</span><span class="muted">${when}</span></div>`;
+}
+function assetsSec(m) {
+  const ref = msRef(m), list = hosted ? snapshotAssets(m) : S.assets[ref];
+  const all = list && (S.assetsAll[ref] || list.length <= ASSET_FOLD) ? list : list?.slice(0, ASSET_FOLD);
+  const body = list === undefined ? `<div class="muted">Loading…</div>`
+    : list === null ? `<div class="muted">The Podium server didn't list the assets</div>`
+    : !list.length ? `<div class="muted">${esc(hosted ? `None in this snapshot: ${m.id}'s registered artifacts show here` : `None yet: ${m.id}'s artifacts and the run's files naming ${m.id} show here`)}</div>`
+    : all.map((a) => assetRow(m, a)).join("") + (all.length < list.length ? `<button class="ashow" data-assets-all="${esc(ref)}"${hint(`Show all ${list.length} assets`)}>Show all ${list.length}</button>` : "");
+  return `<div class="sec assets"><h3>Assets</h3>${body}</div>`;
+}
+async function loadAssets(ref) {
+  try {
+    const r = await fetch(`/assets/${encodeURIComponent(ref)}`, { cache: "no-store" });
+    S.assets[ref] = r.ok ? (await r.json()).assets || [] : null;
+  } catch { S.assets[ref] = null; }
+}
+
 const mockRow = (k) => (!k ? "" : `<dt>Mock</dt><dd>${k.route === undefined ? `<a class="prlink" href="${esc(k.href)}" target="_blank" rel="noopener" title="Open the mock in a new tab">Open mock ↗</a>`
   : k.reachable ? `<a class="prlink inpage" href="${esc(k.route)}" title="Open the mock">Open mock</a>` : deskPill("Open mock")}${k.url ? ` · <a class="prlink" href="${esc(k.url)}" target="_blank" rel="noopener" title="Open the published mock in a new tab">published ↗</a>` : ""}</dd>`);
 function milestoneSheet(m) {
@@ -3529,6 +3584,7 @@ function milestoneSheet(m) {
   $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(msRef(m), m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${externalWhy(m)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(shownOwner(m)))}</div><h2>${esc(m.title)}</h2>${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
   $("sheet-body").innerHTML = `
     ${aboutSec(m)}
+    ${assetsSec(m)}
     ${asanaAsk(m)}
     ${m.note ? `<div class="sec"><div class="muted">${esc(m.note)}</div></div>` : ""}
     <div class="sec"><h3>Run</h3><dl class="kv">
@@ -4558,6 +4614,8 @@ document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-back]")) return sheetBack();
   if (ev.target.closest("[data-full]")) return setFull(true);
   if (ev.target.closest("[data-unfull]")) return setFull(false);
+  const aa = ev.target.closest("[data-assets-all]");
+  if (aa) { S.assetsAll[aa.dataset.assetsAll] = true; renderSheet(); return; }
   const dc = ev.target.closest("[data-doc]");
   if (dc) return openDoc(dc.dataset.doc, dc.dataset.base);
   const o = ev.target.closest("[data-open]");

@@ -94,6 +94,10 @@ ports.json names, never one from the request.
 GET /runs lists the machine's leases for the page's run switcher, {runs: [{slug, port, live, used, pinned, title,
 current}]}; POST /runs/<slug>/start does what /open does for a leased run and answers its {url}.
 
+GET /assets/<milestone> answers the documents the milestone's sheet lists (assets.py, ADR 0016), {milestone, assets:
+[{name, kind, path, modified, exists, registered, formats: [{path, format, exists}]}]}: its registered artifacts, mock,
+brief, spec and ledger, plus the run dir's documents whose path names its id; 404 or 409 as for any milestone ref.
+
 GET /cost answers the tokens this machine's Claude Code sessions spent per milestone and story (cost.py):
 {ready, at, milestones: {<milestone>: {input, cache, output, stories: {<story>: {input, cache, output}}}}}. It reads the
 session logs in the background and never waits for them: until the first read is done, `ready` is false.
@@ -130,7 +134,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
-from podium_dashboard import cost, extension, ports, sync, version
+from podium_dashboard import assets, cost, extension, ports, sync, version
 from podium_dashboard.commands import (PRIORITIES, STATES, Building, Finished, give_milestone, prioritise, set_milestone_state,
                                       set_priority)
 from podium_dashboard.files import EMPTY_WHEN_MISSING, MACHINE_FILES, SHARED_FILES, git_argv, progress_files, write_atomic
@@ -709,6 +713,8 @@ def make_handler(root):
                 return self.prompt(parts[0] if parts else None, "/".join(parts[1:]) or None)
             if self.path == "/human":
                 return self.reply(200, availability())
+            if self.path.startswith("/assets/"):
+                return self.assets(urllib.parse.unquote(self.path[len("/assets/"):].split("?")[0]))
             if os.path.basename(self.path.split("?")[0]) in EMPTY_WHEN_MISSING and not os.path.exists(self.translate_path(self.path)):
                 return self.empty(EMPTY_WHEN_MISSING[os.path.basename(self.path.split("?")[0])])
             if self.path.startswith("/podium-season/"):
@@ -930,6 +936,11 @@ def make_handler(root):
             if self.path.startswith("/handoff/"):
                 return self.handoff(self.path[len("/handoff/"):], take=False)
             self.reply(404, {"error": "unknown action"})
+
+        def assets(self, ref):
+            p = load_podium(root)
+            if self.milestone_of(p, ref) is not None:
+                self.reply(200, {"milestone": ref, "assets": assets.of_milestone(root, p.data, ref)})
 
         def milestone_of(self, p, ref):
             """The milestone `ref` names, or None with the error answered: 404 for none, 409 for several."""
