@@ -3,6 +3,7 @@
 never one a pull could have written, request queuing, prompts from the run's extension, pulls of a synced run, and what the machine's sessions cost."""
 import http.client
 import json
+import urllib.parse
 import os
 import shutil
 import socket
@@ -763,6 +764,30 @@ class Reviewed(Server):
                          {"type": "reviewed", "milestone": "M2", "repo": "core", "number": 7, "state": "draft",
                           "owner": "bob", "by": "ann"})
         self.assertEqual(self.requests(), [])
+
+
+class Rename(Server):
+    def milestone(self, mid):
+        with open(os.path.join(self.pod, "podium.json")) as f:
+            return next(m for E in json.load(f)["epics"] for m in E["milestones"] if m["id"] == mid)
+
+    def test_renames_a_milestone_with_no_watcher_and_logs_it(self):
+        self.serve()
+        self.assertEqual(self.call("POST", "/title/M2?to=" + urllib.parse.quote("  Pay  with Swish ")), (200, {"id": "M2", "title": "Pay with Swish"}))
+        self.assertEqual(self.milestone("M2")["title"], "Pay with Swish")
+        with open(os.path.join(self.pod, "events.jsonl")) as f:
+            event = [json.loads(line) for line in f][-1]
+        self.assertEqual({k: event[k] for k in ("type", "milestone", "text")},
+                         {"type": "renamed", "milestone": "M2", "text": "M2 renamed to Pay with Swish"})
+        self.assertEqual(self.requests(), [])
+
+    def test_refuses_a_blank_or_overlong_title_and_an_unknown_milestone(self):
+        self.serve()
+        before = self.milestone("M2").get("title")
+        self.assertEqual(self.call("POST", "/title/M2?to=%20%20")[0], 400)
+        self.assertEqual(self.call("POST", "/title/M2?to=" + "x" * 201)[0], 400)
+        self.assertEqual(self.call("POST", "/title/M9?to=Anything")[0], 404)
+        self.assertEqual(self.milestone("M2").get("title"), before)
 
 
 class Priority(Server):

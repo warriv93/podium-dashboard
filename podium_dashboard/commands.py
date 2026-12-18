@@ -494,6 +494,26 @@ def set_priority(p, milestone_id, level, via=None):
     return m.get("priority")
 
 
+TITLE_MAX = 200
+
+
+def set_title(p, milestone_id, title, via=None):
+    """Rename the milestone, as anyone in the run may from the Podium, with a `renamed` event tagged `via`; pulled first
+    and pushed after in a synced run. Returns its title after. A blank title, or one over TITLE_MAX, raises ValueError."""
+    title = " ".join((title or "").split())
+    if not title or len(title) > TITLE_MAX:
+        raise ValueError(f"a title is 1 to {TITLE_MAX} characters")
+    if p.synced():
+        sync.pull(p)
+    m = p.milestone(milestone_id)
+    before = m.get("title")
+    if title != before:
+        m["title"] = title
+        p.event("renamed", m["id"], text=f"{m['id']} renamed to {title}", **tagged(via))
+        saved(p, f"{m['id']} renamed by {p.me}")
+    return m["title"]
+
+
 STATES = ("open", "later", "paused", "closed", "external")
 STATE_STATUS = {"later": "later", "paused": "later", "closed": "dropped", "external": "external"}
 STATE_WORD = {"open": "reopened", "later": "put off for later", "paused": "put off for later", "closed": "closed",

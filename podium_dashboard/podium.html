@@ -734,6 +734,11 @@ button.asanabtn:disabled { opacity: .6; cursor: default; }
 .sheet-head { padding: 18px 20px 14px; display: flex; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--line); }
 .sheet-head .copy { width: 28px; height: 28px; margin: 0; }
 .sheet-head h2 { margin: 2px 0 6px; font-size: 20px; letter-spacing: -.02em; line-height: 1.2; }
+.sheet-head h2.ms-title { display: flex; align-items: flex-start; gap: 6px; }
+.rename-pen { flex: none; margin-top: 2px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; opacity: .7; }
+.rename-pen:hover, .rename-pen:focus-visible { opacity: 1; background: var(--chip, rgba(127,127,127,.15)); color: inherit; }
+.sheet-head form.rename { display: flex; gap: 8px; align-items: center; margin: 2px 0 6px; }
+.sheet-head form.rename input { flex: 1; min-width: 0; font: inherit; font-size: 20px; font-weight: 700; letter-spacing: -.02em; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--accent, #3b82f6); background: var(--card, transparent); color: inherit; }
 .sheet-body { overflow-y: auto; padding: 4px 20px 24px; }
 .sheet .muted { color: var(--text-2); font-size: 14px; line-height: 1.5; }
 .sec { padding: 14px 0; border-bottom: 1px solid var(--line); }
@@ -2102,7 +2107,7 @@ const pressKey = (ref, kind) => ref + "|" + kind;
 const pendingOf = (ref, kind) => S.pending?.[pressKey(ref, kind)];
 const pendingTo = (ref, kind) => ((p) => (p && p.state !== "refused" ? p.to : undefined))(pendingOf(ref, kind));
 const pendingClass = (ref, kind) => (pendingOf(ref, kind)?.state === "saving" ? " saving" : "");
-const pressLabel = (p) => (p.kind === "priority" ? `priority → ${PRIO[p.to] || "Nice to have"}`
+const pressLabel = (p) => (p.kind === "priority" ? `priority → ${PRIO[p.to] || "Nice to have"}` : p.kind === "title" ? `name → ${p.to}`
   : p.kind === "status" ? `status → ${STATUS_ITEMS.find(([to]) => to === p.to)?.[2] || p.to}` : p.to ? `owner → ${p.to}` : "owner → nobody");
 function pendingMarker(ref, kind) {
   const p = pendingOf(ref, kind);
@@ -3570,6 +3575,40 @@ async function loadAssets(ref) {
 
 const mockRow = (k) => (!k ? "" : `<dt>Mock</dt><dd>${k.route === undefined ? `<a class="prlink" href="${esc(k.href)}" target="_blank" rel="noopener" title="Open the mock in a new tab">Open mock ↗</a>`
   : k.reachable ? `<a class="prlink inpage" href="${esc(k.route)}" title="Open the mock">Open mock</a>` : deskPill("Open mock")}${k.url ? ` · <a class="prlink" href="${esc(k.url)}" target="_blank" rel="noopener" title="Open the published mock in a new tab">published ↗</a>` : ""}</dd>`);
+const canRename = () => canPlan() && !hosted;
+const shownTitle = (m) => pendingTo(msRef(m), "title") ?? m.title;
+function msTitle(m) {
+  const ref = msRef(m);
+  if (S.renaming === ref) return `<form class="rename" data-rename-form="${esc(ref)}"><input id="rename-input" value="${esc(S.renameDraft ?? "")}" maxlength="200" aria-label="Name of ${esc(m.id)}" autocomplete="off"><button type="submit" class="btn rename-save"${hint(`Save ${m.id}'s new name`)}>Save</button></form>`;
+  const pen = canRename() ? `<button class="rename-pen" data-rename="${esc(ref)}" aria-label="Rename ${esc(m.id)}"${hint(`Rename ${m.id}`)}><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.3a1.6 1.6 0 0 1 2.3 2.3L5.6 12.5 2.5 13.5l1-3.1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : "";
+  return `<h2 class="ms-title${pendingClass(ref, "title")}"><span>${esc(shownTitle(m))}</span>${pen}</h2>${pendingMarker(ref, "title")}`;
+}
+function keepTyping() {
+  const el = $("rename-input");
+  if (!el || document.activeElement !== el) return () => { if (S.renameFocus) { S.renameFocus = false; const n = $("rename-input"); n?.focus(); n?.select(); } };
+  const [a, b] = [el.selectionStart, el.selectionEnd];
+  return () => { const n = $("rename-input"); if (n) { n.focus(); n.setSelectionRange(a, b); } };
+}
+function startRename(ref) {
+  const m = msOf(ref);
+  if (!m) return;
+  S.renaming = ref; S.renameDraft = shownTitle(m) || ""; S.renameFocus = true;
+  render();
+}
+function stopRename() { S.renaming = null; S.renameDraft = null; render(); }
+async function saveTitle(ref) {
+  const m = msOf(ref), to = (S.renameDraft || "").split(/\s+/).filter(Boolean).join(" ");
+  if (!m) return stopRename();
+  if (!to) return toast("A milestone needs a name");
+  S.renaming = null; S.renameDraft = null;
+  if (to === m.title) return render();
+  if (refuseDotted(m.id)) return render();
+  const { r, body } = await sendAtOnce("title", ref, to, `/title/${idPath(m.id)}?to=${encodeURIComponent(to)}`);
+  if (!r) return toast(SERVER_DOWN);
+  if (!r.ok) return toast(`Couldn't rename ${m.id}: ${body?.error || r.status}`);
+  m.title = body?.title || to;
+  render();
+}
 function milestoneSheet(m) {
   const map = msById(), st = viewStatus(m, map);
   const stories = m.stories || [];
@@ -3581,7 +3620,9 @@ function milestoneSheet(m) {
     claimBtn(m, "sheet:"),
   ].join(" ");
   const q = m.quality?.gate;
-  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(msRef(m), m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${externalWhy(m)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(shownOwner(m)))}</div><h2>${esc(m.title)}</h2>${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
+  const typing = keepTyping();
+  $("sheet-head").innerHTML = `<div class="top" style="display:flex;gap:8px;align-items:center"><span class="sid">${esc(m.id)}</span>${prioPick(msRef(m), m)}${st === "working" ? `<span class="pulse${wt ? " amber" : ""}"></span>` : ""}${statusPick(m, `<span class="badge ${isResearch(m) && st !== "done" ? "research" : esc(bst)}">${esc(label)}</span>`)}${externalWhy(m)}${waitPills(m)}${((c) => (c ? ownerMenuBtn(m, c, "sheet:") : ""))(ownerChip(shownOwner(m)))}</div>${msTitle(m)}${actions.trim() ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ""}`;
+  typing();
   $("sheet-body").innerHTML = `
     ${aboutSec(m)}
     ${assetsSec(m)}
@@ -4575,6 +4616,8 @@ document.addEventListener("click", (ev) => {
   }
   const sp = ev.target.closest("[data-state-of]");
   if (sp) { ev.stopPropagation(); if (!sp.disabled) setMsState(sp.dataset.stateOf, sp.dataset.stateTo); return; }
+  const pen = ev.target.closest("[data-rename]");
+  if (pen) { ev.stopPropagation(); startRename(pen.dataset.rename); return; }
   const pr = ev.target.closest("[data-prio-of]");
   if (pr) { ev.stopPropagation(); setPriority(pr.dataset.prioOf, pr.dataset.prio); return; }
   const lk = ev.target.closest("[data-looked]");
@@ -4633,6 +4676,7 @@ document.addEventListener("keydown", (ev) => {
 });
 function onEscape() {
   if (S.update) closeUpdate();
+  else if (S.renaming) { const ref = S.renaming; stopRename(); document.querySelector(`[data-rename="${CSS.escape(ref)}"]`)?.focus(); }
   else if (S.reportStart) { S.reportStart = null; renderReportStart(); }
   else if (S.report) closeReport();
   else if (S.runsMenu) { setRunsMenu(false); $("runs").querySelector("[data-runs-menu]")?.focus(); }
@@ -4655,7 +4699,14 @@ function setSearch(open) {
   $("q").value = ""; S.query = ""; applyFilter(); $("q").blur();
 }
 $("search-toggle").addEventListener("click", () => setSearch($("map-search").hidden));
-document.addEventListener("input", (ev) => { if (ev.target.dataset?.replyText !== undefined && S.reply) S.reply.text = ev.target.value; });
+document.addEventListener("input", (ev) => {
+  if (ev.target.dataset?.replyText !== undefined && S.reply) S.reply.text = ev.target.value;
+  if (ev.target.id === "rename-input") S.renameDraft = ev.target.value;
+});
+document.addEventListener("submit", (ev) => {
+  const form = ev.target.closest?.("[data-rename-form]");
+  if (form) { ev.preventDefault(); saveTitle(form.dataset.renameForm); }
+});
 $("q").addEventListener("input", (ev) => { S.query = ev.target.value; applyFilter(); });
 document.addEventListener("change", (ev) => {
   const t = ev.target;

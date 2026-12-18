@@ -135,7 +135,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 from podium_dashboard import assets, cost, extension, ports, sync, version
-from podium_dashboard.commands import (PRIORITIES, STATES, Building, Finished, give_milestone, prioritise, set_milestone_state,
+from podium_dashboard.commands import (PRIORITIES, STATES, Building, Finished, give_milestone, prioritise, set_milestone_state, set_title,
                                       set_priority)
 from podium_dashboard.files import EMPTY_WHEN_MISSING, MACHINE_FILES, SHARED_FILES, git_argv, progress_files, write_atomic
 from podium_dashboard.human import availability, human_hours, human_state, next_change, set_toggle, write_toggle
@@ -794,6 +794,8 @@ def make_handler(root):
                 return self.state(urllib.parse.unquote(url.path[len("/status/"):]), q.get("to", [""])[0], q.get("reason", [None])[0])
             if first == "priority":
                 return self.priority(urllib.parse.unquote(url.path[len("/priority/"):]), parse_qs(url.query).get("level", [""])[0])
+            if first == "title":
+                return self.rename(urllib.parse.unquote(url.path[len("/title/"):]), parse_qs(url.query, keep_blank_values=True).get("to", [""])[0])
             if first == "report-comment":
                 return self.report_comment(urllib.parse.unquote(url.path[len("/report-comment/"):]), parse_qs(url.query))
             if not url.path.startswith("/human/") and first not in ACT_ON and not watcher_running(podium_dir(root)):
@@ -1082,6 +1084,17 @@ def make_handler(root):
             prioritise(x, level)
             p.save()
             self.reply(200, {"id": x["id"], "priority": x.get("priority")})
+
+        def rename(self, mid, to):
+            """POST /title/<milestone>?to=<title>: anyone may rename a milestone. Written to podium.json at once; it needs
+            no watcher."""
+            p = load_podium(root)
+            if not self.milestone_of(p, mid):
+                return
+            try:
+                self.reply(200, {"id": mid, "title": set_title(p, mid, to)})
+            except ValueError as e:
+                self.reply(400, {"error": str(e)})
 
         def state(self, mid, to, reason=None):
             """POST /status/<milestone>?to=open|later|closed|external[&reason=...] (paused is later): anyone may put off,

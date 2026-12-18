@@ -1,6 +1,7 @@
 """Tests for podium.html against a run whose state a hostile collaborator wrote: the page's own script, run in Node
 with a stand-in DOM, renders every view and sheet, and what it would put into the document is parsed for markup or
 links the run's strings smuggled in. Skipped where Node isn't installed."""
+import html
 import json
 import os
 import re
@@ -552,7 +553,7 @@ class HostileRun(unittest.TestCase):
                 " out.push([$('sheet-head').innerHTML, sheetRoute()?.hash ?? null, $('toast').textContent]); } return out; })()") % json.dumps(opens)
         self.rendered(run, [], PROGRESS, (), probe=expr)
         shown = json.loads([h for h in self.html if h.startswith("PROBE ")][-1][len("PROBE "):])
-        return [((re.search(r"<h2>(.*?)</h2>", head) or [None, None])[1], link, toast) for head, link, toast in shown]
+        return [((re.search(r"<h2[^>]*>(?:<span>)?(.*?)(?:</span>.*?)?</h2>", head) or [None, None])[1], link, toast) for head, link, toast in shown]
 
     def opens(self, marker, unit):
         """(data-open, data-story) of every element that opens a sheet inside the pieces of output that start with marker, cut at each unit."""
@@ -2231,6 +2232,41 @@ class HostileRun(unittest.TestCase):
         self.maps(probe='(async () => { globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });'
                         ' S.prioPick = "M2"; await setPriority("M2", "must"); return S.prioPick; })()')
         self.assertIsNone(self.probe())
+
+    def test_the_milestone_sheet_offers_a_pen_that_turns_the_name_into_a_field_with_save(self):
+        self.maps(self.priority_run(), probe='(async () => { globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });'
+                        ' openSheet({ ms: "M1" }); renderSheet(); const before = document.getElementById("sheet-head").innerHTML;'
+                        ' startRename("M1"); renderSheet(); return [before, document.getElementById("sheet-head").innerHTML, msOf("M1").title]; })()')
+        before, editing, title = self.probe()
+        self.assertIn('<button class="rename-pen" data-rename="M1" aria-label="Rename M1" title="Rename M1">', before)
+        self.assertNotIn("data-rename-form", before)
+        self.assertIn(f'<form class="rename" data-rename-form="M1"><input id="rename-input" value="{html.escape(title)}"', editing)
+        self.assertIn('<button type="submit" class="btn rename-save" title="Save M1&#39;s new name">Save</button></form>', editing)
+        self.assertNotIn("rename-pen", editing)
+
+    def test_saving_a_new_name_shows_it_at_once_and_posts_it(self):
+        self.maps(self.priority_run(), probe='(async () => { const calls = []; let done;'
+                        ' globalThis.fetch = (p, o) => (String(p).startsWith("/title/") ? (calls.push([p, o && o.method]), new Promise((r) => { done = r; })) : Promise.resolve({ ok: true, status: 200, json: async () => ({}) }));'
+                        ' openSheet({ ms: "M1" }); startRename("M1"); S.renameDraft = "  Pay   with Swish "; const saving = saveTitle("M1"); renderSheet();'
+                        ' const during = document.getElementById("sheet-head").innerHTML;'
+                        ' done({ ok: true, status: 200, json: async () => ({ id: "M1", title: "Pay with Swish" }) }); await saving;'
+                        ' return [calls, during, msOf("M1").title, S.renaming]; })()')
+        calls, during, title, renaming = self.probe()
+        self.assertEqual(calls, [["/title/M1?to=Pay%20with%20Swish", "POST"]])
+        self.assertIn('<h2 class="ms-title saving"><span>Pay with Swish</span>', during)
+        self.assertEqual([title, renaming], ["Pay with Swish", None])
+
+    def test_a_refused_name_keeps_the_old_one_and_says_why(self):
+        self.maps(self.priority_run(), probe='(async () => { const said = []; toast = (t) => said.push(t); const old = msOf("M1").title;'
+                        ' globalThis.fetch = async (p) => (String(p).startsWith("/title/") ? { ok: false, status: 400, json: async () => ({ error: "a title is 1 to 200 characters" }) } : { ok: true, status: 200, json: async () => ({}) });'
+                        ' openSheet({ ms: "M1" }); startRename("M1"); S.renameDraft = "New"; await saveTitle("M1");'
+                        ' return [msOf("M1").title === old, said]; })()')
+        self.assertEqual(self.probe(), [True, ["Couldn't rename M1: a title is 1 to 200 characters"]])
+
+    def test_escape_leaves_the_name_unchanged(self):
+        self.maps(self.priority_run(), probe='(() => { const old = msOf("M1").title; openSheet({ ms: "M1" }); startRename("M1"); S.renameDraft = "Other"; onEscape();'
+                        ' renderSheet(); return [S.renaming, msOf("M1").title === old, document.getElementById("sheet-head").innerHTML.includes("data-rename-form")]; })()')
+        self.assertEqual(self.probe(), [None, True, False])
 
     def test_picking_a_level_posts_it_and_shows_it_at_once(self):
         self.maps(probe='(async () => { const calls = [];'
