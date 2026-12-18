@@ -2598,6 +2598,21 @@ class HostileRun(unittest.TestCase):
         got = self.update_dialog({}, stale=True, after="restartFromUpdate()")
         self.assertEqual((got["calls"], got["now"]), ([["/restart", "POST"]], False))
 
+    INSIDE_DIALOG = ('const press = (attr) => { const target = { dataset: {}, closest: (sel) => (sel.split(",").some((p) => p.trim() === "#update-dialog" || p.trim() === `[${attr}]`) ? target : null) };'
+                     ' LISTENERS.click.forEach((f) => f({ target, stopPropagation() {} })); }')
+
+    def test_clicking_restart_now_inside_the_dialog_restarts(self):
+        got = self.update_dialog({}, stale=True, after=f'{self.INSIDE_DIALOG}; press("data-update-restart")')
+        self.assertEqual((got["calls"], got["now"]), ([["/restart", "POST"]], False))
+
+    def test_clicking_later_inside_the_dialog_closes_it(self):
+        got = self.update_dialog(self.READY, after=f'{self.INSIDE_DIALOG}; press("data-update-later")')
+        self.assertEqual((got["on"], got["now"], got["later"]), (True, False, "restart:aaaaaaa:3"))
+
+    def test_clicking_copy_inside_the_dialog_copies_the_command(self):
+        got = self.update_dialog(self.BEHIND, after=f'{self.INSIDE_DIALOG}; copyText = (t) => calls.push(["copy", t]); press("data-update-copy")')
+        self.assertEqual(got["calls"], [["copy", "podium self-update"]])
+
     def test_esc_closes_the_dialog_before_anything_else(self):
         self.assertRegex(open(PAGE).read(), r"function onEscape\(\) \{\n  if \(S\.update\) closeUpdate\(\);")
         self.assertEqual(self.update_dialog({}, stale=True, after="onEscape()")["now"], False)
@@ -2611,7 +2626,7 @@ class HostileRun(unittest.TestCase):
         self.assertIn("<code>podium self-update</code>", got["shown"])
         self.assertIn("then press Restart", got["shown"])
         self.assertIn("data-update-copy title=\"Copy podium self-update to run in a terminal\">Copy command", got["shown"])
-        self.assertNotIn("data-update-restart", got["shown"])
+        self.assertIn('data-update-restart title="Restart the Podium server once podium self-update has finished">Restart</button>', got["shown"])
         self.assertTrue(got["restart"])
 
     def test_the_self_update_dialog_follows_the_same_later_rule(self):

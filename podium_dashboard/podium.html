@@ -3138,7 +3138,7 @@ function renderUpdate() {
   const restart = u.kind === "restart";
   el.innerHTML = `<div class="rsbox" role="dialog" aria-modal="true" aria-labelledby="update-title"><h3 id="update-title">A new Podium version is ready</h3>`
     + `<div class="rs-sub">${behind}${restart ? "The latest code is installed, but this server still runs the old one. Restart it to pick up the update; the run's state is on disk." : "Run <code>podium self-update</code> in a terminal, then press Restart here."}</div>`
-    + `<div class="rs-row"><button class="rbtn" data-update-later title="Hide this until the next version">Later</button>${restart ? `<button class="rbtn primary" data-update-restart title="Restart the Podium server on the new code">Restart now</button>` : `<button class="rbtn primary" data-update-copy title="Copy podium self-update to run in a terminal">Copy command</button>`}</div></div>`;
+    + `<div class="rs-row"><button class="rbtn" data-update-later title="Hide this until the next version">Later</button>${restart ? `<button class="rbtn primary" data-update-restart title="Restart the Podium server on the new code">Restart now</button>` : `<button class="rbtn primary" data-update-copy title="Copy podium self-update to run in a terminal">Copy command</button><button class="rbtn" data-update-restart title="Restart the Podium server once podium self-update has finished">Restart</button>`}</div></div>`;
   el.querySelector("button.primary")?.focus();
 }
 function closeUpdate() {
@@ -4559,15 +4559,15 @@ document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-report-comments]")) { reportPost("/report-comments", "Queued: the orchestrator reads the comments again"); return; }
   const ra = ev.target.closest("[data-report-answer]");
   if (ra) { markComment(ra.dataset.reportAnswer, "answer", !ra.classList.contains("on")); return; }
+  if (ev.target.closest("[data-update-restart]")) { restartFromUpdate(); return; }
+  if (ev.target.closest("[data-update-later]") || ev.target === $("update-dialog")) { closeUpdate(); return; }
+  if (ev.target.closest("[data-update-copy]")) { copyText("podium self-update", "Copied podium self-update"); return; }
   if (ev.target.closest("#report, #report-start, #update-dialog, .rcomments")) return;
   const th = ev.target.closest("[data-theme-set]");
   if (th) { setTheme(th.dataset.themeSet); return; }
   const rl = ev.target.closest("[data-release]");
   if (rl) { ev.stopPropagation(); release(rl.dataset.release); return; }
   if (ev.target.closest("[data-restart]")) { restartServer(); return; }
-  if (ev.target.closest("[data-update-restart]")) { restartFromUpdate(); return; }
-  if (ev.target.closest("[data-update-later]") || ev.target === $("update-dialog")) { closeUpdate(); return; }
-  if (ev.target.closest("[data-update-copy]")) { copyText("podium self-update", "Copied podium self-update"); return; }
   const hideBtn = ev.target.closest("[data-hide-finished]");
   if (hideBtn) {
     const inCard = hideBtn.closest(".mtree[data-ms]");
